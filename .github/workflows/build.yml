@@ -1,0 +1,447 @@
+name: Etimokart derle ve imzala (tum sistemler)
+
+on:
+  workflow_dispatch:
+    inputs:
+      surum:
+        description: "Surum numarasi (ornek 1.0 veya 1.2.3)"
+        required: true
+        default: "1.0"
+      api_url:
+        description: "Sunucu adresi (bos = api.py'deki varsayilan)"
+        required: false
+        default: ""
+      masaustu:
+        description: "Windows, macOS ve Linux paketlerini derle"
+        type: boolean
+        default: true
+      apk:
+        description: "Android APK derle"
+        type: boolean
+        default: true
+      aab:
+        description: "Android AAB derle (Google Play)"
+        type: boolean
+        default: false
+      yayinla:
+        description: "Bitince hepsini GitHub Releases sayfasinda yayinla"
+        type: boolean
+        default: false
+      anahtar_olustur:
+        description: "SADECE BIR KEZ: imza anahtarlarini uret (sadece OZEL depoda calisir; digerleri calismaz)"
+        type: boolean
+        default: false
+
+env:
+  SURUM: ${{ inputs.surum }}
+  API: ${{ inputs.api_url }}
+
+jobs:
+  hazirlik:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Surum numarasini denetle
+        run: |
+          case "$SURUM" in
+            ""|*[!0-9.]*|.*|*.|*..*) echo "Gecersiz surum: '$SURUM' (ornek: 1.0)"; exit 1 ;;
+          esac
+          echo "Surum: $SURUM"
+
+  # ---------------------------------------------------------- ANAHTAR URETIMI (tek seferlik)
+  anahtarlar:
+    needs: hazirlik
+    if: ${{ inputs.anahtar_olustur }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Depo ozel mi?
+        env:
+          OZEL: ${{ github.event.repository.private }}
+        run: |
+          if [ "$OZEL" != "true" ]; then
+            echo "::error::Bu depo HERKESE ACIK. Anahtarlar indirilebilir olurdu. Depoyu once Settings > General > Danger Zone > Change visibility ile OZEL yap, anahtarlari uret ve secret'lari ekle."
+            exit 1
+          fi
+      - name: Anahtarlari uret
+        run: |
+          set -e
+          mkdir -p out gpg-home; chmod 700 gpg-home
+          # --- Android (APK/AAB imzasi) ---
+          APASS=$(openssl rand -hex 16); echo "::add-mask::$APASS"
+          keytool -genkeypair -keystore out/etimokart-android.keystore -alias etimokart \
+            -keyalg RSA -keysize 2048 -validity 10000 -storepass "$APASS" -keypass "$APASS" \
+            -dname "CN=Etimokart, O=Etimokart, C=TR"
+          # --- Windows (kod imzalama sertifikasi, kendinden imzali) ---
+          WPASS=$(openssl rand -hex 16); echo "::add-mask::$WPASS"
+          openssl req -x509 -newkey rsa:3072 -sha256 -days 3650 -nodes \
+            -keyout out/win.key -out out/win.crt -subj "/CN=Etimokart/O=Etimokart/C=TR" \
+            -addext "basicConstraints=critical,CA:false" \
+            -addext "keyUsage=critical,digitalSignature" \
+            -addext "extendedKeyUsage=critical,codeSigning"
+          openssl pkcs12 -export -inkey out/win.key -in out/win.crt -out out/etimokart-windows.pfx \
+            -passout "pass:$WPASS" -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+          rm out/win.key
+          # --- GPG (Linux paketleri, .asc imzalari, SHA256SUMS) ---
+          export GNUPGHOME="$PWD/gpg-home"
+          gpg --batch --pinentry-mode loopback --passphrase '' \
+            --quick-generate-key "Etimokart <noreply@etimokart.com.tr>" rsa4096 sign never
+          FPR=$(gpg --list-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')
+          gpg --batch --pinentry-mode loopback --passphrase '' --armor --export-secret-keys "$FPR" > out/etimokart-gpg-gizli.asc
+          gpg --armor --export "$FPR" > out/etimokart-gpg-acik.asc
+          # --- GitHub secret listesi ---
+          AB64=$(base64 -w0 out/etimokart-android.keystore); echo "::add-mask::$AB64"
+          WB64=$(base64 -w0 out/etimokart-windows.pfx); echo "::add-mask::$WB64"
+          GB64=$(base64 -w0 out/etimokart-gpg-gizli.asc); echo "::add-mask::$GB64"
+          {
+            echo "GitHub: Settings > Secrets and variables > Actions > New repository secret"
+            echo "Her satirdaki AD ve altindaki DEGERI tam kopyala (bosluk birakma). Toplam 7 secret."
+            echo
+            echo "ANDROID_KEY_ALIAS";       echo "etimokart"; echo
+            echo "ANDROID_KEYSTORE_PASS";   echo "$APASS"; echo
+            echo "ANDROID_KEY_PASS";        echo "$APASS"; echo
+            echo "ANDROID_KEYSTORE_B64";    echo "$AB64"; echo
+            echo "WINDOWS_PFX_PASS";        echo "$WPASS"; echo
+            echo "WINDOWS_PFX_B64";         echo "$WB64"; echo
+            echo "GPG_PRIVATE_B64";         echo "$GB64"
+          } > out/BILGILER.txt
+          echo "GPG parmak izi: $FPR" > out/GPG_PARMAK_IZI.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ANAHTARLAR-GIZLI
+          path: out/
+          retention-days: 3
+
+  # ---------------------------------------------------------- WINDOWS
+  windows-10-11:
+    needs: hazirlik
+    if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
+    runs-on: windows-latest
+    env:
+      WINDOWS_PFX_B64: ${{ secrets.WINDOWS_PFX_B64 }}
+      WINDOWS_PFX_PASS: ${{ secrets.WINDOWS_PFX_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: EXE derle
+        shell: bash
+        run: |
+          python api_adres.py
+          python -m pip install --upgrade pip pyinstaller certifi pillow
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Etimokart --icon logo.ico --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+      - name: EXE imzala
+        shell: pwsh
+        run: ./paketleme/imzala.ps1 -Dosyalar dist\Etimokart.exe
+      - name: Tasinabilir kopya
+        shell: bash
+        run: |
+          mkdir -p cikti
+          cp dist/Etimokart.exe "cikti/Etimokart-$SURUM-Windows-10-11-Tasinabilir.exe"
+      - name: Kurulum sihirbazi (Inno Setup)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DSurum=$env:SURUM" paketleme\kurulum.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup hata verdi" }
+          ./paketleme/imzala.ps1 -Dosyalar "cikti\Etimokart-Kurulum-$env:SURUM.exe"
+      - uses: actions/upload-artifact@v4
+        with: { name: Etimokart-Windows-10-11, path: cikti/* }
+
+  windows-7-8:        # Python 3.8 = Windows 7/8'i destekleyen son surum
+    needs: hazirlik
+    if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
+    runs-on: windows-latest
+    env:
+      WINDOWS_PFX_B64: ${{ secrets.WINDOWS_PFX_B64 }}
+      WINDOWS_PFX_PASS: ${{ secrets.WINDOWS_PFX_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.8" }
+      - name: EXE derle
+        shell: bash
+        run: |
+          python api_adres.py
+          python -m pip install --upgrade pip "pyinstaller==5.13.2" certifi pillow
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Etimokart --icon logo.ico --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          mkdir -p cikti
+          cp dist/Etimokart.exe "cikti/Etimokart-$SURUM-Windows-7-8.exe"
+      - name: EXE imzala
+        shell: pwsh
+        run: ./paketleme/imzala.ps1 -Dosyalar "cikti\Etimokart-$env:SURUM-Windows-7-8.exe"
+      - uses: actions/upload-artifact@v4
+        with: { name: Etimokart-Windows-7-8, path: cikti/* }
+
+  # ---------------------------------------------------------- LINUX (deb + rpm)
+  linux:
+    needs: hazirlik
+    if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, platform: linux/amd64 }
+          - { arch: arm64, platform: linux/arm64 }
+          - { arch: armhf, platform: linux/arm/v7 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 api_adres.py
+      - uses: docker/setup-qemu-action@v3
+        if: ${{ matrix.arch != 'amd64' }}
+      - name: Debian 11 konteynerinde derle ve paketle
+        run: |
+          docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src debian:11 \
+            bash paketleme/linux_paketle.sh "${{ matrix.arch }}" "$SURUM"
+      - uses: actions/upload-artifact@v4
+        with: { name: "Etimokart-Linux-${{ matrix.arch }}", path: cikti/* }
+
+  # ---------------------------------------------------------- macOS (.dmg)
+  macos-apple-silicon:
+    needs: hazirlik
+    if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
+    runs-on: macos-latest
+    env:
+      MACOS_CERT_P12_B64: ${{ secrets.MACOS_CERT_P12_B64 }}
+      MACOS_CERT_PASS: ${{ secrets.MACOS_CERT_PASS }}
+      MACOS_IDENTITY: ${{ secrets.MACOS_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          python api_adres.py
+          python -m pip install --upgrade pip pyinstaller certifi pillow
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          bash paketleme/mac_dmg.sh dist/Etimokart.app "cikti/Etimokart-$SURUM-macOS-AppleSilicon.dmg"
+      - uses: actions/upload-artifact@v4
+        with: { name: Etimokart-macOS-AppleSilicon, path: cikti/* }
+
+  macos-intel:
+    needs: hazirlik
+    if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
+    runs-on: macos-15-intel
+    continue-on-error: true
+    env:
+      MACOS_CERT_P12_B64: ${{ secrets.MACOS_CERT_P12_B64 }}
+      MACOS_CERT_PASS: ${{ secrets.MACOS_CERT_PASS }}
+      MACOS_IDENTITY: ${{ secrets.MACOS_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          python api_adres.py
+          python -m pip install --upgrade pip pyinstaller certifi pillow
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          bash paketleme/mac_dmg.sh dist/Etimokart.app "cikti/Etimokart-$SURUM-macOS-Intel.dmg"
+      - uses: actions/upload-artifact@v4
+        with: { name: Etimokart-macOS-Intel, path: cikti/* }
+
+  # ---------------------------------------------------------- ANDROID
+  android-apk:
+    needs: hazirlik
+    if: ${{ inputs.apk && !inputs.anahtar_olustur }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+      KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          python api_adres.py
+          sed -i "s/^version = .*/version = $SURUM/" buildozer.spec
+      - name: Sistem paketleri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev build-essential ccache
+      - run: python -m pip install --upgrade pip "cython==3.0.10" buildozer
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: buildozer-v3-${{ hashFiles('buildozer.spec') }}
+      - name: Android SDK + aidl kur (rc hatasi duzeltmesi)
+        run: |
+          # Buildozer onizleme surumu (build-tools;38.0.0rc1) secip kuramiyor ve aidl'i bulamiyor.
+          # Kararli build-tools'u (icinde aidl var) BUILDOZER'DAN ONCE kendimiz kuruyoruz.
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK"
+          cd "$SDK"
+          curl -fsSLO https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip
+          unzip -qo commandlinetools-linux-6514223_latest.zip
+          test -x tools/bin/sdkmanager || { echo "sdkmanager indirilemedi"; exit 1; }
+          yes | tools/bin/sdkmanager --sdk_root="$SDK" --licenses > /dev/null || true
+          yes | tools/bin/sdkmanager --sdk_root="$SDK" "platform-tools" "platforms;android-34" || true
+          # aidl bulunana kadar siradaki build-tools surumunu dene
+          for V in 34.0.0 35.0.0 33.0.2; do
+            [ -x "build-tools/$V/aidl" ] && break
+            yes | tools/bin/sdkmanager --sdk_root="$SDK" "build-tools;$V" || true
+          done
+          # Hala yoksa sistem paketinden aidl kur ve build-tools klasorune bagla
+          if ! ls build-tools/*/aidl >/dev/null 2>&1; then
+            echo "build-tools icinde aidl yok, apt ile kuruluyor..."
+            sudo apt-get install -y aidl
+            mkdir -p build-tools/34.0.0
+            ln -sf "$(command -v aidl)" build-tools/34.0.0/aidl
+          fi
+          ls -d build-tools/*/aidl
+          test -x "$(ls -d build-tools/*/aidl | tail -n1)" || { echo "aidl kurulamadi"; exit 1; }
+      - name: APK derle (anahtar varsa imzali)
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_ALIAS" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/android.keystore"
+            export P4A_RELEASE_KEYSTORE="$RUNNER_TEMP/android.keystore"
+            export P4A_RELEASE_KEYALIAS="$KS_ALIAS"
+            export P4A_RELEASE_KEYSTORE_PASSWD="$KS_PASS"
+            export P4A_RELEASE_KEYALIAS_PASSWD="${KEY_PASS:-$KS_PASS}"
+            sed -i 's/^android.release_artifact = .*/android.release_artifact = apk/' buildozer.spec
+            buildozer -v android release
+          else
+            echo "::warning::Android imza secret'lari yok: APK gecici (debug) anahtarla imzalaniyor; guncelleme olarak kurulamayabilir."
+            buildozer -v android debug
+          fi
+      - name: Kopyala ve imzayi goster
+        run: |
+          mkdir -p cikti
+          cp bin/*.apk "cikti/Etimokart-$SURUM-Android.apk"
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          "$(ls -d $SDK/build-tools/*/apksigner | tail -n1)" verify --print-certs "cikti/Etimokart-$SURUM-Android.apk" || true
+      - uses: actions/upload-artifact@v4
+        with: { name: Etimokart-Android-APK, path: cikti/* }
+
+  android-aab:
+    needs: hazirlik
+    if: ${{ inputs.aab && !inputs.anahtar_olustur }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+      KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          python api_adres.py
+          sed -i "s/^version = .*/version = $SURUM/" buildozer.spec
+      - name: Sistem paketleri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev build-essential ccache
+      - run: python -m pip install --upgrade pip "cython==3.0.10" buildozer
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: buildozer-v3-${{ hashFiles('buildozer.spec') }}
+      - name: Android SDK + aidl kur (rc hatasi duzeltmesi)
+        run: |
+          # Buildozer onizleme surumu (build-tools;38.0.0rc1) secip kuramiyor ve aidl'i bulamiyor.
+          # Kararli build-tools'u (icinde aidl var) BUILDOZER'DAN ONCE kendimiz kuruyoruz.
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK"
+          cd "$SDK"
+          curl -fsSLO https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip
+          unzip -qo commandlinetools-linux-6514223_latest.zip
+          test -x tools/bin/sdkmanager || { echo "sdkmanager indirilemedi"; exit 1; }
+          yes | tools/bin/sdkmanager --sdk_root="$SDK" --licenses > /dev/null || true
+          yes | tools/bin/sdkmanager --sdk_root="$SDK" "platform-tools" "platforms;android-34" || true
+          # aidl bulunana kadar siradaki build-tools surumunu dene
+          for V in 34.0.0 35.0.0 33.0.2; do
+            [ -x "build-tools/$V/aidl" ] && break
+            yes | tools/bin/sdkmanager --sdk_root="$SDK" "build-tools;$V" || true
+          done
+          # Hala yoksa sistem paketinden aidl kur ve build-tools klasorune bagla
+          if ! ls build-tools/*/aidl >/dev/null 2>&1; then
+            echo "build-tools icinde aidl yok, apt ile kuruluyor..."
+            sudo apt-get install -y aidl
+            mkdir -p build-tools/34.0.0
+            ln -sf "$(command -v aidl)" build-tools/34.0.0/aidl
+          fi
+          ls -d build-tools/*/aidl
+          test -x "$(ls -d build-tools/*/aidl | tail -n1)" || { echo "aidl kurulamadi"; exit 1; }
+      - name: Imza anahtarini hazirla
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_ALIAS" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/yukleme.keystore"
+            echo "P4A_RELEASE_KEYSTORE=$RUNNER_TEMP/yukleme.keystore" >> "$GITHUB_ENV"
+            echo "P4A_RELEASE_KEYALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
+            echo "P4A_RELEASE_KEYSTORE_PASSWD=$KS_PASS" >> "$GITHUB_ENV"
+            echo "P4A_RELEASE_KEYALIAS_PASSWD=${KEY_PASS:-$KS_PASS}" >> "$GITHUB_ENV"
+            echo "Imza anahtari bulundu: AAB imzali uretilecek."
+          else
+            echo "::warning::Android imza secret'lari yok. AAB IMZASIZ uretilecek; Play Store kabul etmez."
+          fi
+      - run: buildozer -v android release
+      - run: |
+          mkdir -p cikti
+          cp bin/*.aab "cikti/Etimokart-$SURUM-Android.aab"
+      - uses: actions/upload-artifact@v4
+        with: { name: Etimokart-Android-AAB, path: cikti/* }
+
+  # ---------------------------------------------------------- TOPLAMA + GPG IMZASI
+  toplama:
+    needs: [hazirlik, windows-10-11, windows-7-8, linux, macos-apple-silicon, macos-intel, android-apk, android-aab]
+    if: ${{ !cancelled() && needs.hazirlik.result == 'success' && !inputs.anahtar_olustur }}
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      GPG_PRIVATE_B64: ${{ secrets.GPG_PRIVATE_B64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Etimokart-*
+          path: indirilen
+          merge-multiple: true
+      - name: Belgeler, SHA256 ozeti ve GPG imzalari
+        run: |
+          mkdir -p tum
+          cp -v indirilen/* tum/ || { echo "Hicbir dosya uretilmedi."; exit 1; }
+          cp belgeler/*.md tum/
+          cd tum
+          sha256sum $(ls | grep -v -E '\.md$') > SHA256SUMS.txt
+          if [ -n "$GPG_PRIVATE_B64" ]; then
+            export GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"
+            echo "$GPG_PRIVATE_B64" | base64 -d | gpg --batch --import
+            FPR=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')
+            gpg --armor --export "$FPR" > etimokart-gpg-acik.asc
+            echo "GPG parmak izi: $FPR" > GPG_PARMAK_IZI.txt
+            for f in $(ls | grep -v -E '\.asc$'); do
+              gpg --batch --yes --pinentry-mode loopback --passphrase '' --armor --detach-sign "$f"
+            done
+            echo "Tum dosyalar GPG ile imzalandi (.asc)."
+          else
+            echo "::warning::GPG_PRIVATE_B64 secret'i yok: .asc imzalari uretilmedi."
+          fi
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with: { name: Etimokart-TUM-DOSYALAR, path: tum/* }
+      - name: GitHub Releases'te yayinla
+        if: ${{ inputs.yayinla }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$SURUM" tum/* --repo "${{ github.repository }}" \
+            --title "Etimokart $SURUM" --notes "Etimokart $SURUM - kurulum ve imza dogrulama icin KURULUM_KILAVUZU.md dosyasina bak."
