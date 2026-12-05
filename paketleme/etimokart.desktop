@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Etimokart
+GenericName=Etimoloji Oyunu
+Comment=Türkçe kelimelerin kökenini tahmin etme oyunu
+Exec=etimokart
+Icon=etimokart
+Terminal=false
+Categories=Game;
+StartupNotify=true
