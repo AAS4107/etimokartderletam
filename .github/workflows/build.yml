@@ -40,12 +40,25 @@ jobs:
   hazirlik:
     runs-on: ubuntu-22.04
     steps:
+      - uses: actions/checkout@v4
       - name: Surum numarasini denetle
         run: |
           case "$SURUM" in
             ""|*[!0-9.]*|.*|*.|*..*) echo "Gecersiz surum: '$SURUM' (ornek: 1.0)"; exit 1 ;;
           esac
           echo "Surum: $SURUM"
+      - name: Gerekli dosyalar depoda var mi?
+        if: ${{ !inputs.anahtar_olustur }}
+        run: |
+          eksik=0
+          for f in api.py api_adres.py belgeler/GIZLILIK_VE_VERI.md belgeler/KURULUM_KILAVUZU.md belgeler/TEKNIK_OZET.md buildozer.spec core.py etimokart.py hata_kaydi.py icon.png icon_bg.png icon_fg.png logo.ico logo.png main.py paketleme/entitlements.plist paketleme/etimokart.desktop paketleme/imzala.ps1 paketleme/kurulum.iss paketleme/linux_paketle.sh paketleme/mac_dmg.sh paketleme/paketle_fonksiyonlari.sh presplash.png; do
+            if [ ! -f "$f" ]; then echo "::error::EKSIK DOSYA: $f (depoya yukle)"; eksik=1; fi
+          done
+          if [ "$eksik" = "1" ]; then
+            echo "Yukaridaki dosyalar depoda yok. Zip'teki TUM dosya ve klasorleri (paketleme, belgeler dahil) yukle."
+            exit 1
+          fi
+          echo "Tum gerekli dosyalar var."
 
   # ---------------------------------------------------------- ANAHTAR URETIMI (tek seferlik)
   anahtarlar:
@@ -457,8 +470,8 @@ jobs:
       - name: Belgeler, SHA256 ozeti ve GPG imzalari
         run: |
           mkdir -p tum
-          cp -v indirilen/* tum/ || { echo "Hicbir dosya uretilmedi."; exit 1; }
-          cp belgeler/*.md tum/
+          ls indirilen/ >/dev/null 2>&1 && cp -v indirilen/* tum/ || { echo "::error::Hicbir isten dosya cikmadi. Yukaridaki kirmizi (basarisiz) isleri duzelt."; exit 1; }
+          cp belgeler/*.md tum/ 2>/dev/null || echo "::warning::belgeler klasoru depoda yok, belgeler eklenmedi."
           cd tum
           sha256sum $(ls | grep -v -E '\.md$') > SHA256SUMS.txt
           if [ -n "$GPG_PRIVATE_B64" ]; then
