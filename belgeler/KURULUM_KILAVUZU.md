@@ -7,7 +7,7 @@ Hangi dosyayı indireceğini seç. Dosya adlarındaki `1.0` sürüm numarasıdı
 | Windows 10 / 11 | `Etimokart-Kurulum-1.0.exe` | Çift tıkla, sihirbazı izle. Kurulum istemeyen için `...-Windows-10-11-Tasinabilir.exe` doğrudan çalışır. |
 | Windows 7 / 8 | `...-Windows-7-8.exe` | Çift tıkla (kurulum gerekmez). |
 | macOS | `...-macOS-AppleSilicon.dmg` (M1/M2/M3/M4) veya `...-macOS-Intel.dmg` | Dosyayı aç, Etimokart'ı **Uygulamalar** klasörüne sürükle. İlk açılışta uygulamaya sağ tıkla → **Aç**. |
-| Android | `...-Android.apk` | Telefona kopyala, aç, "bilinmeyen kaynaklardan yükleme"ye izin ver. |
+| Android 5.0 ve üstü | `...-Android.apk` | Telefona kopyala, aç, "bilinmeyen kaynaklardan yükleme"ye izin ver. |
 | Debian / Ubuntu / Linux Mint | `...-Debian-Ubuntu-amd64.deb` | `sudo apt install ./Etimokart-1.0-Debian-Ubuntu-amd64.deb` |
 | Pardus | `...-Pardus-amd64.deb` | Dosyaya çift tıkla → Paket Yükleyici, ya da `sudo apt install ./Etimokart-1.0-Pardus-amd64.deb` |
 | Fedora | `...-Fedora-x86_64.rpm` | `sudo dnf install ./Etimokart-1.0-Fedora-x86_64.rpm` |
