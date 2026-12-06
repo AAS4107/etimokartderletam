@@ -12,6 +12,7 @@ from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
 from kivy.uix.screenmanager import NoTransition, Screen, ScreenManager
@@ -125,6 +126,12 @@ class Swatch(Label):
         self._el.pos, self._el.size = self.pos, self.size
 
 
+def logo():
+    """Giriş/kayıt ekranının üstündeki Etimokart logosu (dosya yoksa boş kalır)."""
+    yol = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo.png")
+    return Image(source=yol, size_hint=(1, None), height=dp(110), fit_mode="contain")
+
+
 def page(children):
     sv = ScrollView(do_scroll_x=False, bar_width=dp(3))
     box = BoxLayout(orientation="vertical", size_hint_y=None, padding=[dp(16)] * 4, spacing=dp(10))
@@ -191,6 +198,7 @@ class LoginScreen(AuthBase):
         self.err = Txt("", 14, hexc("#e74c3c"), bold=True)
         self.main_btn = Btn("Giriş Yap", self.go, "#27ae60")
         return page([
+            logo(),
             Txt("ETİMOKART", 30, bold=True), Txt("Kelime evrimini keşfet, altınları topla!", 14, p["sub"]),
             self.u, self.pw, self.err, self.main_btn,
             Btn("Hesabın yok mu?  Kayıt Ol", lambda: a.goto("register"), "#00000000", "#5dade2", height=44, size=15),
@@ -219,6 +227,7 @@ class RegisterScreen(AuthBase):
         self.err = Txt("", 14, hexc("#e74c3c"), bold=True)
         self.main_btn = Btn("Kayıt Ol", self.go, "#2980b9")
         return page([
+            logo(),
             Txt("KAYIT OL", 30, bold=True), Txt("Yeni hesap oluştur, 50 Altın hediye kazan!", 14, p["sub"]),
             self.u, self.pw, self.pw2, self.err, self.main_btn,
             Btn("← Girişe dön", lambda: a.goto("login"), "#00000000", "#5dade2", height=44, size=15),
@@ -775,6 +784,7 @@ class DuelScreen(Base):
 # ----------------------------------------------------------------------
 class EtimokartApp(App):
     title = "Etimokart"
+    icon = "icon.png"
 
     def build(self):
         self.prefs = api.Settings(api.ayar_yolu())
