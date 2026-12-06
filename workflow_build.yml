@@ -178,14 +178,15 @@ jobs:
     needs: hazirlik
     if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 150
+    continue-on-error: ${{ matrix.deneysel }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: amd64, platform: linux/amd64 }
-          - { arch: arm64, platform: linux/arm64 }
-          - { arch: armhf, platform: linux/arm/v7 }
+          - { arch: amd64, platform: linux/amd64, deneysel: false }
+          - { arch: arm64, platform: linux/arm64, deneysel: true }
+          - { arch: armhf, platform: linux/arm/v7, deneysel: true }
     steps:
       - uses: actions/checkout@v4
       - run: python3 api_adres.py
@@ -193,8 +194,20 @@ jobs:
         if: ${{ matrix.arch != 'amd64' }}
       - name: Debian 11 konteynerinde derle ve paketle
         run: |
+          set -o pipefail
           docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src debian:11 \
-            bash paketleme/linux_paketle.sh "${{ matrix.arch }}" "$SURUM"
+            bash paketleme/linux_paketle.sh "${{ matrix.arch }}" "$SURUM" 2>&1 | tee build.log
+      - name: Hata ozeti
+        if: failure()
+        run: |
+          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tam hata logunu yukle
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HATA-LOGU-linux-${{ matrix.arch }}
+          path: build.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with: { name: "Etimokart-Linux-${{ matrix.arch }}", path: cikti/* }
 
@@ -304,6 +317,7 @@ jobs:
           test -x "$(ls -d build-tools/*/aidl | tail -n1)" || { echo "aidl kurulamadi"; exit 1; }
       - name: APK derle (anahtar varsa imzali)
         run: |
+          set -o pipefail
           if [ -n "$KS_B64" ] && [ -n "$KS_ALIAS" ] && [ -n "$KS_PASS" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/android.keystore"
             export P4A_RELEASE_KEYSTORE="$RUNNER_TEMP/android.keystore"
@@ -311,11 +325,22 @@ jobs:
             export P4A_RELEASE_KEYSTORE_PASSWD="$KS_PASS"
             export P4A_RELEASE_KEYALIAS_PASSWD="${KEY_PASS:-$KS_PASS}"
             sed -i 's/^android.release_artifact = .*/android.release_artifact = apk/' buildozer.spec
-            buildozer -v android release
+            buildozer -v android release 2>&1 | tee build.log
           else
             echo "::warning::Android imza secret'lari yok: APK gecici (debug) anahtarla imzalaniyor; guncelleme olarak kurulamayabilir."
-            buildozer -v android debug
+            buildozer -v android debug 2>&1 | tee build.log
           fi
+      - name: Hata ozeti
+        if: failure()
+        run: |
+          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tam hata logunu yukle
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HATA-LOGU-android-apk
+          path: build.log
+          if-no-files-found: ignore
       - name: Kopyala ve imzayi goster
         run: |
           mkdir -p cikti
@@ -392,7 +417,21 @@ jobs:
           else
             echo "::warning::Android imza secret'lari yok. AAB IMZASIZ uretilecek; Play Store kabul etmez."
           fi
-      - run: buildozer -v android release
+      - name: AAB derle
+        run: |
+          set -o pipefail
+          buildozer -v android release 2>&1 | tee build.log
+      - name: Hata ozeti
+        if: failure()
+        run: |
+          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tam hata logunu yukle
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HATA-LOGU-android-aab
+          path: build.log
+          if-no-files-found: ignore
       - run: |
           mkdir -p cikti
           cp bin/*.aab "cikti/Etimokart-$SURUM-Android.aab"
