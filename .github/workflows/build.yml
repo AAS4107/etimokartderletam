@@ -343,6 +343,15 @@ jobs:
             echo "::warning::Android imza secret'lari yok: APK gecici (debug) anahtarla imzalaniyor; guncelleme olarak kurulamayabilir."
             buildozer -v android debug 2>&1 | tee build.log
           fi
+      - name: Kopyala ve imzayi goster
+        run: |
+          mkdir -p cikti
+          ls -la bin || true
+          cp bin/*.apk "cikti/Etimokart-$SURUM-Android.apk"
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          "$(ls -d $SDK/build-tools/*/apksigner | tail -n1)" verify --print-certs "cikti/Etimokart-$SURUM-Android.apk" || true
+      - uses: actions/upload-artifact@v4
+        with: { name: Etimokart-Android-APK, path: cikti/* }
       - name: Hata ozeti
         if: failure()
         run: |
@@ -354,14 +363,6 @@ jobs:
           name: HATA-LOGU-android-apk
           path: build.log
           if-no-files-found: ignore
-      - name: Kopyala ve imzayi goster
-        run: |
-          mkdir -p cikti
-          cp bin/*.apk "cikti/Etimokart-$SURUM-Android.apk"
-          SDK="$HOME/.buildozer/android/platform/android-sdk"
-          "$(ls -d $SDK/build-tools/*/apksigner | tail -n1)" verify --print-certs "cikti/Etimokart-$SURUM-Android.apk" || true
-      - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-Android-APK, path: cikti/* }
 
   android-aab:
     needs: hazirlik
@@ -434,6 +435,11 @@ jobs:
         run: |
           set -o pipefail
           buildozer -v android release 2>&1 | tee build.log
+      - run: |
+          mkdir -p cikti
+          cp bin/*.aab "cikti/Etimokart-$SURUM-Android.aab"
+      - uses: actions/upload-artifact@v4
+        with: { name: Etimokart-Android-AAB, path: cikti/* }
       - name: Hata ozeti
         if: failure()
         run: |
@@ -445,11 +451,6 @@ jobs:
           name: HATA-LOGU-android-aab
           path: build.log
           if-no-files-found: ignore
-      - run: |
-          mkdir -p cikti
-          cp bin/*.aab "cikti/Etimokart-$SURUM-Android.aab"
-      - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-Android-AAB, path: cikti/* }
 
   # ---------------------------------------------------------- TOPLAMA + GPG IMZASI
   toplama:
