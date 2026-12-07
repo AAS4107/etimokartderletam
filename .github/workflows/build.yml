@@ -205,10 +205,10 @@ jobs:
       - run: python3 api_adres.py
       - uses: docker/setup-qemu-action@v3
         if: ${{ matrix.arch != 'amd64' }}
-      - name: Debian 11 konteynerinde derle ve paketle
+      - name: Ubuntu 22.04 konteynerinde derle ve paketle
         run: |
           set -o pipefail
-          docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src debian:11 \
+          docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src ubuntu:22.04 \
             bash paketleme/linux_paketle.sh "${{ matrix.arch }}" "$SURUM" 2>&1 | tee build.log
       - name: Hata ozeti
         if: failure()
@@ -328,6 +328,13 @@ jobs:
           fi
           ls -d build-tools/*/aidl
           test -x "$(ls -d build-tools/*/aidl | tail -n1)" || { echo "aidl kurulamadi"; exit 1; }
+      - name: Gradle icin Java 17 (Android Gradle eklentisi Java 17 ister)
+        run: |
+          J17="${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}"
+          test -x "$J17/bin/java" || { echo "::error::Java 17 bulunamadi: $J17"; exit 1; }
+          mkdir -p "$HOME/.gradle"
+          echo "org.gradle.java.home=$J17" >> "$HOME/.gradle/gradle.properties"
+          echo "Gradle Java 17 kullanacak: $J17"
       - name: APK derle (anahtar varsa imzali)
         run: |
           set -o pipefail
@@ -431,6 +438,13 @@ jobs:
           else
             echo "::warning::Android imza secret'lari yok. AAB IMZASIZ uretilecek; Play Store kabul etmez."
           fi
+      - name: Gradle icin Java 17 (Android Gradle eklentisi Java 17 ister)
+        run: |
+          J17="${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}"
+          test -x "$J17/bin/java" || { echo "::error::Java 17 bulunamadi: $J17"; exit 1; }
+          mkdir -p "$HOME/.gradle"
+          echo "org.gradle.java.home=$J17" >> "$HOME/.gradle/gradle.properties"
+          echo "Gradle Java 17 kullanacak: $J17"
       - name: AAB derle
         run: |
           set -o pipefail
