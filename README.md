@@ -37,4 +37,6 @@ Uyariyi kaldirmak icin ucretli sertifika gerekir (Windows kod imzalama sertifika
 Ayni `ANDROID_*` secret'lari kullanilir. "aab" kutusunu isaretle. Her Play guncellemesinde surumu artir.
 
 ## Klasorler
+Logo: icon.png, icon_fg.png, icon_bg.png (Android ikonu), presplash.png (acilis ekrani), logo.png (giris ekrani). Daha net logo icin ayni adlarla yuksek cozunurluklu PNG yukle.
+
 etimokart.py (masaustu) · main.py + core.py (Android) · api.py, hata_kaydi.py (ortak) · paketleme/ (deb, rpm, Windows ve macOS imzalama) · belgeler/ (kilavuz, gizlilik, teknik ozet)
