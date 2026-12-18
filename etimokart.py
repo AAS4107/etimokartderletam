@@ -34,7 +34,12 @@ ROUND_SECONDS = 20.0
 
 
 def settings_path():
-    return api.ayar_yolu()
+    d = os.path.join(os.path.expanduser("~"), ".etimokart")
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        pass
+    return os.path.join(d, "ayar.json")
 
 
 def mix(a, b, t):
