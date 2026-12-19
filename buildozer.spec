@@ -5,6 +5,11 @@ package.domain = org.etimokart
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json
 version = 1.0
+icon.filename = %(source.dir)s/icon.png
+icon.adaptive_foreground.filename = %(source.dir)s/icon_fg.png
+icon.adaptive_background.filename = %(source.dir)s/icon_bg.png
+presplash.filename = %(source.dir)s/presplash.png
+android.presplash_color = #F7F7F2
 requirements = python3,kivy==2.3.0,certifi,openssl
 orientation = portrait
 fullscreen = 0
