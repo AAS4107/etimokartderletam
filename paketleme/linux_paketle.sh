@@ -4,7 +4,7 @@
 # Kullanim: bash paketleme/linux_paketle.sh <amd64|arm64|armhf> <surum>
 set -euo pipefail
 ARCH="${1:?mimari gerekli: amd64 | arm64 | armhf}"
-VER="${2:-1.0}"
+VER="${2:-5.0}"
 cd "$(dirname "$0")/.."
 export DEBIAN_FRONTEND=noninteractive
 

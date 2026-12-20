@@ -1,6 +1,6 @@
-; Etimokart Windows kurulum sihirbazi (Inno Setup 6). Derleme: ISCC /DSurum=1.0 paketleme\kurulum.iss
+; Etimokart Windows kurulum sihirbazi (Inno Setup 6). Derleme: ISCC /DSurum=5.0 paketleme\kurulum.iss
 #ifndef Surum
-  #define Surum "1.0"
+  #define Surum "5.0"
 #endif
 
 [Setup]

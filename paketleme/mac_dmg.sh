@@ -2,7 +2,7 @@
 # macOS: .app'i imzalar ve .dmg uretir.
 # Apple Developer ID secret'lari varsa: gercek imza + noter onayi (notarization).
 # Yoksa: ad-hoc imza (Apple Silicon'da calismasi icin yeterli; Gatekeeper uyarisi kalir).
-# Kullanim: bash paketleme/mac_dmg.sh dist/Etimokart.app cikti/Etimokart-1.0-macOS.dmg
+# Kullanim: bash paketleme/mac_dmg.sh dist/Etimokart.app cikti/Etimokart-5.0-macOS.dmg
 set -euo pipefail
 APP="$1"; OUT="$2"
 GERCEK=0

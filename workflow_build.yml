@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       surum:
-        description: "Surum numarasi (ornek 1.0 veya 1.2.3)"
+        description: "Surum numarasi (ornek 5.0 veya 5.1.2)"
         required: true
-        default: "1.0"
+        default: "5.0"
       api_url:
         description: "Sunucu adresi (bos = api.py'deki varsayilan)"
         required: false
@@ -44,7 +44,7 @@ jobs:
       - name: Surum numarasini denetle
         run: |
           case "$SURUM" in
-            ""|*[!0-9.]*|.*|*.|*..*) echo "Gecersiz surum: '$SURUM' (ornek: 1.0)"; exit 1 ;;
+            ""|*[!0-9.]*|.*|*.|*..*) echo "Gecersiz surum: '$SURUM' (ornek: 5.0)"; exit 1 ;;
           esac
           echo "Surum: $SURUM"
       - name: Gerekli dosyalar depoda var mi?
@@ -482,26 +482,38 @@ jobs:
           pattern: Etimokart-*
           path: indirilen
           merge-multiple: true
-      - name: Belgeler, SHA256 ozeti ve GPG imzalari
+      - name: Belgeler, SHA256 ozeti ve GPG imzasi
         run: |
           mkdir -p tum
           ls indirilen/ >/dev/null 2>&1 && cp -v indirilen/* tum/ || { echo "::error::Hicbir isten dosya cikmadi. Yukaridaki kirmizi (basarisiz) isleri duzelt."; exit 1; }
           cp belgeler/*.md tum/ 2>/dev/null || echo "::warning::belgeler klasoru depoda yok, belgeler eklenmedi."
           cd tum
-          sha256sum $(ls | grep -v -E '\.md$') > SHA256SUMS.txt
           if [ -n "$GPG_PRIVATE_B64" ]; then
             export GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"
             echo "$GPG_PRIVATE_B64" | base64 -d | gpg --batch --import
             FPR=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')
             gpg --armor --export "$FPR" > etimokart-gpg-acik.asc
             echo "GPG parmak izi: $FPR" > GPG_PARMAK_IZI.txt
-            for f in $(ls | grep -v -E '\.asc$'); do
-              gpg --batch --yes --pinentry-mode loopback --passphrase '' --armor --detach-sign "$f"
-            done
-            echo "Tum dosyalar GPG ile imzalandi (.asc)."
+            # rpm paketlerinin icine imza gomulur (ayri .asc dosyasi olusmaz)
+            if ls ./*.rpm >/dev/null 2>&1; then
+              sudo apt-get install -y -qq rpm >/dev/null 2>&1 || true
+              for f in ./*.rpm; do
+                rpmsign --define "_gpg_name $FPR" --define "_gpg_sign_cmd_extra_args --pinentry-mode loopback --passphrase ''" --addsign "$f" \
+                  || echo "::warning::$f icine imza gomulemedi (SHA256SUMS imzasi yine gecerli)"
+              done
+            fi
           else
-            echo "::warning::GPG_PRIVATE_B64 secret'i yok: .asc imzalari uretilmedi."
+            echo "::warning::GPG_PRIVATE_B64 secret'i yok: SHA256SUMS imzasiz uretilecek."
           fi
+          # Tum dosyalarin ozeti tek dosyada; imza ayri dosya degil, bu dosyanin icinde (clearsign)
+          sha256sum $(ls | grep -v -E '\.(md|asc)$' | grep -v '^SHA256SUMS') > SHA256SUMS.ham
+          if [ -n "$GPG_PRIVATE_B64" ]; then
+            gpg --batch --yes --pinentry-mode loopback --passphrase '' --local-user "$FPR" --clearsign -o SHA256SUMS.txt SHA256SUMS.ham
+            echo "SHA256SUMS.txt GPG ile imzalandi (imza dosyanin icinde)."
+          else
+            cp SHA256SUMS.ham SHA256SUMS.txt
+          fi
+          rm -f SHA256SUMS.ham
           ls -la
       - uses: actions/upload-artifact@v4
         with: { name: Etimokart-TUM-DOSYALAR, path: tum/* }
