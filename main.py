@@ -264,6 +264,8 @@ class MainScreen(Base):
         items += [
             stats,
             Btn("Oyuna Başla", lambda: a.goto("difficulty"), "#2196F3"),
+            Btn("Etimoyol, başarımlar ve seriler", lambda: a.goto("yol"), "#e67e22"),
+            Btn("Etimozeka (kökeni sor)", lambda: a.goto("zeka"), "#16a085"),
             Btn("Arkadaşlar & Kapışma" + (f"  ({badge} yeni)" if badge else ""), lambda: a.goto("friends"), "#d35400"),
             Btn("Mağaza (Kozmetikler)", lambda: a.open_shop(), "#8e44ad"),
             Btn("Sıralama Tablosu (İlk 100)", lambda: a.goto("board"), "#16a085"),
@@ -522,6 +524,156 @@ class BoardScreen(Base):
             line = Card(p["card"], border=hexc("#f39c12") if r["username"] == me else None)
             line.add_widget(Txt(f"{i + 1}.  {r['username']}  -  {r['total_score']} puan", 15, halign="left", bold=i < 3))
             self.box.add_widget(line)
+
+
+def odul_yazi(o):
+    if not o:
+        return "-"
+    p = []
+    if o.get("gold"):
+        p.append(f"{o['gold']} altın")
+    if o.get("jeton"):
+        p.append(f"{o['jeton']} jeton")
+    if o.get("item"):
+        p.append(o["item"].get("name", "eşya"))
+    return ", ".join(p) or "-"
+
+
+class YolScreen(Base):
+    """Etimoyol, başarımlar ve seriler tek ekranda üç sekme."""
+
+    def build(self):
+        a, p = app(), app().pal
+        self.tab = getattr(a, "yol_tab", "yol")
+        self.status = Txt("Yükleniyor...", 14, p["sub"])
+        self.box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8))
+        self.box.bind(minimum_height=self.box.setter("height"))
+        tabs = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        for key, ad in (("yol", "Etimoyol"), ("basarim", "Başarımlar"), ("seri", "Seriler")):
+            tabs.add_widget(Btn(ad, lambda k=key: self.sec(k), "#e67e22" if k == self.tab else "#475569", height=44, size=14))
+        self.load()
+        return page([Txt("Etimoyol", 26, bold=True), tabs, self.status, self.box, Btn("← Geri", a.go_main, "#546e7a")])
+
+    def sec(self, k):
+        app().yol_tab = k
+        app().goto("yol")
+
+    def yenile(self, *_):
+        app().bg(app().client.me, lambda u: (setattr(app(), "user", u), app().goto("yol")), lambda e: app().goto("yol"))
+
+    def hata(self, e):
+        self.status.text = e.msg if hasattr(e, "msg") else str(e)
+
+    def load(self):
+        a = app()
+        fn, show = {"yol": (a.client.pass_info, self.show_yol), "basarim": (a.client.achievements, self.show_basarim),
+                    "seri": (a.client.streaks, self.show_seri)}[self.tab]
+        a.bg(fn, show, lambda e: self.hata(e))
+
+    def islem(self, fn):
+        app().bg(fn, self.yenile, self.hata)
+
+    def show_yol(self, d):
+        a, p = app(), app().pal
+        self.status.text = f"Basamak {d['tier']} / {d['tiers_total']}  |  Jeton: {d['jeton']}  |  Altın: {d['gold']}"
+        top = Card(p["card"])
+        top.add_widget(Txt(f"Sonraki basamağa: {d['into_tier']} / {d['jeton_per_tier']} jeton", 13, p["sub"]))
+        top.add_widget(Btn("Hepsini al", lambda: self.islem(a.client.pass_claim_all), "#16a085", height=42, size=14))
+        if not d["premium"]:
+            top.add_widget(Btn(f"Etimoyol Artı aç ({d['premium_cost']} altın)", lambda: self.islem(a.client.pass_premium),
+                               "#8e44ad", height=42, size=14))
+        else:
+            top.add_widget(Txt("Etimoyol Artı açık", 13, hexc("#27ae60"), bold=True))
+        self.box.add_widget(top)
+        for r in d["rewards"]:
+            c = Card(p["card"])
+            c.add_widget(Txt(f"Basamak {r['tier']}", 14, hexc("#5dade2") if r["reached"] else p["sub"], bold=True, halign="left"))
+            for iz, ad in (("free", "Ücretsiz"), ("premium", "Artı")):
+                o = r.get(iz)
+                if not o:
+                    continue
+                c.add_widget(Txt(f"{ad}: {odul_yazi(o)}", 13, halign="left"))
+                if o.get("claimed"):
+                    c.add_widget(Txt("Alındı", 12, hexc("#27ae60"), bold=True, halign="left"))
+                elif r["reached"] and (iz == "free" or d["premium"]):
+                    c.add_widget(Btn("Al", lambda i=iz, t=r["tier"]: self.islem(lambda: a.client.pass_claim(i, t)),
+                                     "#2196F3", height=38, size=14))
+            self.box.add_widget(c)
+
+    def show_basarim(self, d):
+        a, p = app(), app().pal
+        self.status.text = f"Tamamlanan: {d['done']} / {d['total']}"
+        self.box.add_widget(Btn("Hepsini al", lambda: self.islem(lambda: a.client.achievement_claim("hepsi")),
+                                "#16a085", height=42, size=14))
+        for x in d["achievements"]:
+            c = Card(p["card"], border=hexc("#27ae60") if x["done"] and not x.get("claimed") else None)
+            c.add_widget(Txt(x["name"], 15, bold=True, halign="left"))
+            c.add_widget(Txt(f"{x['desc']}  ({min(x['value'], x['target'])} / {x['target']})", 12, p["sub"], halign="left"))
+            c.add_widget(Txt("Ödül: " + odul_yazi(x.get("reward")), 12, p["sub"], halign="left"))
+            if x.get("claimed"):
+                c.add_widget(Txt("Alındı", 12, hexc("#27ae60"), bold=True, halign="left"))
+            elif x["done"]:
+                c.add_widget(Btn("Al", lambda k=x["key"]: self.islem(lambda: a.client.achievement_claim(k)),
+                                 "#2196F3", height=38, size=14))
+            self.box.add_widget(c)
+
+    def show_seri(self, s):
+        a, p = app(), app().pal
+        self.status.text = f"Giriş serin: {s['login_streak']} gün  |  En uzun: {s['best_login_streak']} gün"
+        if s["claimed_today"]:
+            self.box.add_widget(Txt("Bugünkü ödülü aldın.", 14, hexc("#27ae60"), bold=True))
+        else:
+            self.box.add_widget(Btn("Günlük ödülü al", lambda: self.islem(a.client.streak_claim), "#2196F3"))
+        names = {"claimed": "Alındı", "today": "Bugün", "locked": "Bekliyor"}
+        for d in s.get("cycle", []):
+            c = Card(p["card"])
+            c.add_widget(Txt(f"{d['day']}. gün: {odul_yazi(d)}  -  {names.get(d.get('state'), '')}", 13, halign="left"))
+            self.box.add_widget(c)
+
+
+class ZekaScreen(Base):
+    def build(self):
+        a, p = app(), app().pal
+        self.box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8))
+        self.box.bind(minimum_height=self.box.setter("height"))
+        self.sv = ScrollView(do_scroll_x=False, bar_width=dp(3))
+        self.sv.add_widget(self.box)
+        self.field = Field("Kelimenin kökenini ya da siteyi sor")
+        self.field.bind(on_text_validate=lambda *_: self.send())
+        self.bekle = False
+        self.say("Merhaba, ben Etimozeka. Bir kelimenin kökenini ya da Etimokart'ın nasıl kullanıldığını sorabilirsin.", False)
+        root = BoxLayout(orientation="vertical", padding=dp(12), spacing=dp(8))
+        root.add_widget(Txt("Etimozeka", 24, bold=True))
+        root.add_widget(self.sv)
+        root.add_widget(self.field)
+        row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
+        row.add_widget(Btn("← Geri", a.go_main, "#546e7a"))
+        row.add_widget(Btn("Sor", self.send, "#16a085"))
+        root.add_widget(row)
+        return root
+
+    def say(self, text, me):
+        p = app().pal
+        c = Card(mix("#0ea5e9", "#0f172a", 0.55) if me else p["card"])
+        c.add_widget(Txt(text, 14, halign="left"))
+        self.box.add_widget(c)
+        Clock.schedule_once(lambda dt: setattr(self.sv, "scroll_y", 0), 0.1)
+        return c
+
+    def send(self):
+        m = self.field.text.strip()
+        if not m or self.bekle:
+            return
+        self.field.text = ""
+        self.say(m, True)
+        wait = self.say("Düşünüyorum...", False)
+        self.bekle = True
+
+        def done(text):
+            self.bekle = False
+            self.box.remove_widget(wait)
+            self.say(text, False)
+        app().bg(lambda: app().client.zeka(m), lambda r: done(r.get("answer", "")), lambda e: done(e.msg))
 
 
 class FriendsScreen(Base):
@@ -790,7 +942,7 @@ class EtimokartApp(App):
         for name, cls in (("login", LoginScreen), ("register", RegisterScreen), ("main", MainScreen),
                           ("difficulty", DifficultyScreen), ("lives", LivesScreen), ("game", GameScreen),
                           ("summary", SummaryScreen), ("shop", ShopScreen), ("board", BoardScreen),
-                          ("friends", FriendsScreen), ("duel", DuelScreen)):
+                          ("friends", FriendsScreen), ("duel", DuelScreen), ("yol", YolScreen), ("zeka", ZekaScreen)):
             self.sm.add_widget(cls(name=name))
 
         Window.bind(on_keyboard=self.on_key)
@@ -865,7 +1017,7 @@ class EtimokartApp(App):
             self.finish_game()
         elif cur == "duel":
             self.goto("friends")
-        elif cur in ("difficulty", "lives", "shop", "board", "summary", "friends"):
+        elif cur in ("difficulty", "lives", "shop", "board", "summary", "friends", "yol", "zeka"):
             self.go_main()
         elif cur == "register":
             self.goto("login")

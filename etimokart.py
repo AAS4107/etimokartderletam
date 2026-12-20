@@ -24,6 +24,7 @@ import tkinter as tk
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api  # noqa: E402
 import hata_kaydi  # noqa: E402
+from yol_tk import YolEkranlari  # noqa: E402
 
 LEVELS = (("kolay", "Kolay", "#27ae60", "99 kelime, 10 can"),
           ("orta", "Orta", "#e67e22", "107 kelime, 5 can"),
@@ -50,7 +51,7 @@ def mix(a, b, t):
     return "#%02x%02x%02x" % tuple(int(x[i] * (1 - t) + y[i] * t) for i in range(3))
 
 
-class App(tk.Tk):
+class App(YolEkranlari, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Etimokart")
@@ -76,7 +77,7 @@ class App(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         if self.client.token:
             self.screen_wait("Giriş yapılıyor…")
-            self.call(self.client.me, self._resume_ok, lambda e: self.screen_login(), keep=True)
+            self.call(self.client.me, self._resume_ok, self._resume_err, keep=True)
         else:
             self.screen_login()
 
@@ -325,6 +326,18 @@ class App(tk.Tk):
             self.auth_msg.configure(text=str(e), fg="#ef4444")
         self.call(lambda: fn(name, pw), ok, bad)
 
+    def _resume_err(self, e):
+        if getattr(e, "code", "") == "network":
+            self.clear()
+            c = self.center(400)
+            self.label(c, "Sunucuya bağlanılamadı", 15, True).pack(pady=(4, 6))
+            self.label(c, "Hesabın kayıtlı, internet gelince devam edebilirsin.", 11, color=self.pal["sub"], wraplength=340).pack(pady=4)
+            self.button(c, "Tekrar dene", lambda: (self.screen_wait("Giriş yapılıyor…"),
+                        self.call(self.client.me, self._resume_ok, self._resume_err, keep=True)), "#0ea5e9").pack(pady=10)
+            self.button(c, "Başka hesapla gir", lambda: (self.prefs.set(token=""), setattr(self.client, "token", ""), self.screen_login()), "#546e7a", size=11).pack()
+        else:
+            self.screen_login()
+
     def _resume_ok(self, u):
         self.enter(u)
 
@@ -369,12 +382,14 @@ class App(tk.Tk):
         pend = int(u.get("pending_friend_requests", 0)) + int(u.get("pending_duel_invites", 0))
         grid = tk.Frame(self.body, bg=self.pal["bg"])
         grid.pack(fill="both", expand=True, padx=20, pady=6)
-        entries = [("▶  Oyna", self.screen_levels, "#0ea5e9"),
-                   ("🏆  Sıralama Tablosu (İlk 100)", self.screen_board, "#16a085"),
-                   ("🛍  Mağaza", self.screen_shop, "#8e44ad"),
-                   ("👥  Arkadaşlar & Kapışma" + ("  (%d)" % pend if pend else ""), self.screen_friends, "#d35400"),
-                   ("👤  Hesabım", self.screen_profile, "#2980b9"),
-                   ("◐  Koyu / Açık Görünüm", self.toggle_theme, "#546e7a"),
+        entries = [("Oyna", self.screen_levels, "#0ea5e9"),
+                   ("Etimoyol, başarımlar ve seriler", self.screen_yol, "#e67e22"),
+                   ("Etimozeka (kökeni sor)", self.screen_zeka, "#16a085"),
+                   ("Sıralama tablosu (ilk 100)", self.screen_board, "#2c7a7b"),
+                   ("Mağaza", self.screen_shop, "#8e44ad"),
+                   ("Arkadaşlar ve kapışma" + ("  (%d)" % pend if pend else ""), self.screen_friends, "#d35400"),
+                   ("Hesabım", self.screen_profile, "#2980b9"),
+                   ("Koyu / açık görünüm", self.toggle_theme, "#546e7a"),
                    ("Çıkış Yap", self.logout, "#7f8c8d")]
         for text, cmd, color in entries:
             self.button(grid, text, cmd, color, size=13).pack(fill="x", pady=5)
@@ -397,7 +412,7 @@ class App(tk.Tk):
     def screen_profile(self):
         self.clear()
         self._on_menu = False
-        self.topbar("👤 Hesabım", self.screen_menu)
+        self.topbar("Hesabım", self.screen_menu)
         c = self.card()
         c.pack(fill="x", padx=20, pady=6)
         u = self.user
@@ -446,7 +461,7 @@ class App(tk.Tk):
         f = tk.Frame(self.body, bg=self.pal["bg"])
         f.pack(fill="both", expand=True, padx=40, pady=10)
         self.label(f, "Can sistemi açık olsun mu?", 15, True).pack(pady=10)
-        self.button(f, "❤  Canlı oyna", lambda: self.start_game(level, True), "#c0392b", size=14).pack(fill="x", pady=8)
+        self.button(f, "Canlı oyna", lambda: self.start_game(level, True), "#c0392b", size=14).pack(fill="x", pady=8)
         self.button(f, "∞  Sınırsız oyna", lambda: self.start_game(level, False), "#2980b9", size=14).pack(fill="x", pady=8)
 
     def start_game(self, level, lives):
@@ -504,8 +519,8 @@ class App(tk.Tk):
         self.g_level.configure(text=LEVEL_NAME.get(g["level"], g["level"]).upper())
         self.g_id.configure(text="No: #%s   ·   Kalan kelime: %s" % (w["id"], w.get("remaining", "")))
         self.g_word.configure(text="  ➔  ".join(w["shown"]) + "  ➔  ?")
-        life = ("❤ Can: %s" % g["lives"]) if g["lives_on"] else "∞ Sınırsız"
-        self.g_info.configure(text="%s   ·   ⭐ %s" % (life, g["score"]))
+        life = ("Can: %s" % g["lives"]) if g["lives_on"] else "∞ Sınırsız"
+        self.g_info.configure(text="%s   ·   Puan: %s" % (life, g["score"]))
         self.g_hint.configure(bg="#f39c12" if w.get("can_hint") else "#6b7280")
 
     def flash(self, text, good):
@@ -554,7 +569,7 @@ class App(tk.Tk):
         def bad(e):
             self.busy = False
             if e.code == "too_fast":
-                self.flash("Biraz yavaş! Önce kelimeyi oku 🙂", False)
+                self.flash("Biraz yavaş! Önce kelimeyi oku", False)
             else:
                 self.notice("Hata", str(e))
         self.call(lambda: self.client.game_guess(gid, text), ok, bad)
@@ -628,7 +643,7 @@ class App(tk.Tk):
         self.clear()
         self._on_menu = False
         c = self.center(520)
-        self.label(c, "🏁 Oyun Bitti", 22, True).pack()
+        self.label(c, "Oyun Bitti", 22, True).pack()
         reasons = {"finished": "Tüm kelimeleri bitirdin!", "gameover": "Canların bitti.", "quit": "Oyundan çıktın.",
                    "idle": "Oyun uzun süre hareketsiz kaldığı için bitirildi."}
         self.label(c, reasons.get(s.get("reason"), ""), 12, color=self.pal["sub"]).pack(pady=(2, 12))
@@ -643,9 +658,9 @@ class App(tk.Tk):
             self.label(cell, str(v), 16, True).pack()
         extra = []
         if s.get("record"):
-            extra.append("🎉 Yeni en yüksek puanın!")
+            extra.append("Yeni en yüksek puanın!")
         if s.get("rank_up"):
-            extra.append("⬆ Yeni ünvan: %s" % s["rank_up"])
+            extra.append("Yeni ünvan: %s" % s["rank_up"])
         if s.get("capped"):
             extra.append("Günlük puan sınırına ulaştın.")
         if s.get("note"):
@@ -661,7 +676,7 @@ class App(tk.Tk):
     def screen_board(self):
         self.clear()
         self._on_menu = False
-        self.topbar("🏆 Sıralama Tablosu (İlk 100)", self.screen_menu)
+        self.topbar("Sıralama Tablosu (İlk 100)", self.screen_menu)
         holder = tk.Frame(self.body, bg=self.pal["bg"])
         holder.pack(fill="both", expand=True, padx=18, pady=6)
         inner = self.scroll(holder)
@@ -686,7 +701,7 @@ class App(tk.Tk):
     def screen_shop(self):
         self.clear()
         self._on_menu = False
-        bar = self.topbar("🛍 Mağaza", self.screen_menu)
+        bar = self.topbar("Mağaza", self.screen_menu)
         self.shop_gold = self.label(bar, "", 13, True, "#f1c40f")
         self.shop_gold.pack(side="right")
         holder = tk.Frame(self.body, bg=self.pal["bg"])
@@ -699,7 +714,7 @@ class App(tk.Tk):
     def _shop_draw(self, s):
         self.shop = s
         self.items = api.item_index(s)
-        self.shop_gold.configure(text="🪙 %s" % s["gold"])
+        self.shop_gold.configure(text="%s" % s["gold"])
         for w in self.shop_inner.winfo_children():
             w.destroy()
         self.shop_msg = self.label(self.shop_inner, "", 11, True, "#10b981")
@@ -724,7 +739,7 @@ class App(tk.Tk):
                 elif it["owned"]:
                     self.button(row, "Kullan", lambda i=it["id"]: self.shop_act(self.client.shop_equip, i), "#2980b9", size=10).pack(side="right")
                 else:
-                    self.button(row, "%s 🪙 Al" % it["price"], lambda i=it["id"]: self.shop_act(self.client.shop_buy, i), "#d35400", size=10).pack(side="right")
+                    self.button(row, "%s Al" % it["price"], lambda i=it["id"]: self.shop_act(self.client.shop_buy, i), "#d35400", size=10).pack(side="right")
 
     def shop_act(self, fn, item_id):
         if self.busy:
@@ -747,7 +762,7 @@ class App(tk.Tk):
     def screen_friends(self):
         self.clear()
         self._on_menu = False
-        self.topbar("👥 Arkadaşlar & Kapışma", self.screen_menu)
+        self.topbar("Arkadaşlar & Kapışma", self.screen_menu)
         top = tk.Frame(self.body, bg=self.pal["bg"])
         top.pack(fill="x", padx=20)
         self.fr_entry = self.entry(top, width=22)
@@ -811,24 +826,24 @@ class App(tk.Tk):
             for text_, color, cmd in reversed(buttons):
                 self.button(r, text_, cmd, color, size=10).pack(side="right", padx=3)
         if d.get("active"):
-            head("⚔ Devam eden kapışma")
+            head("Devam eden kapışma")
             row("Kapışmaya dön", "", [("Dön", "#8e44ad", lambda i=d["active"]: self.screen_duel(i))])
         if d.get("incoming"):
-            head("⚔ Kapışma davetleri")
+            head("Kapışma davetleri")
             for i in d["incoming"]:
                 row(i["from"], LEVEL_NAME.get(i["level"], i["level"]), [
                     ("Kabul", "#27ae60", lambda x=i["id"]: self.duel_accept(x)),
                     ("Reddet", "#7f8c8d", lambda x=i["id"]: self.duel_decline(x))], mix(self.pal["card"], "#f1c40f", 0.2))
         if f.get("incoming"):
-            head("📩 Arkadaşlık istekleri")
+            head("Arkadaşlık istekleri")
             for e in f["incoming"]:
                 row(e["username"], "%s · %s puan" % (e.get("title", ""), e["total_score"]), [
                     ("Kabul", "#27ae60", lambda n=e["username"]: self.fr_act(self.client.friend_accept, n)),
                     ("Reddet", "#7f8c8d", lambda n=e["username"]: self.fr_act(self.client.friend_decline, n))])
-        head("👥 Arkadaşlarım (%d)" % len(f.get("friends", [])))
+        head("Arkadaşlarım (%d)" % len(f.get("friends", [])))
         for e in f.get("friends", []):
-            row(("🟢 " if e.get("online") else "⚪ ") + e["username"], "%s · %s puan" % (e.get("title", ""), e["total_score"]), [
-                ("⚔ Kapışma", "#8e44ad", lambda n=e["username"]: self.duel_invite(n)),
+            row(("● " if e.get("online") else "○ ") + e["username"], "%s · %s puan" % (e.get("title", ""), e["total_score"]), [
+                ("Kapışma", "#8e44ad", lambda n=e["username"]: self.duel_invite(n)),
                 ("Sil", "#c0392b", lambda n=e["username"]: self.confirm("Arkadaşı sil", "%s arkadaşlıktan çıkarılsın mı?" % n,
                                                                        lambda: self.fr_act(self.client.friend_remove, n)))])
         if not f.get("friends"):
@@ -838,7 +853,7 @@ class App(tk.Tk):
             for e in f["outgoing"]:
                 self.label(self.fr_inner, e["username"], 11, color=self.pal["sub"]).pack(anchor="w")
         if d.get("history"):
-            head("📜 Son kapışmalar")
+            head("Son kapışmalar")
             names = {"win": "Galibiyet", "lose": "Yenilgi", "draw": "Beraberlik"}
             for h in d["history"][:8]:
                 self.label(self.fr_inner, "%s · %s-%s · %s" % (h["opponent"], h["my_score"], h["opp_score"], names.get(h["result"], h["result"])),
@@ -950,11 +965,11 @@ class App(tk.Tk):
                 self.d_entry.focus_set()
         elif ph == "between":
             last = v.get("last") or {}
-            who = {"me": "✅ Sen bildin: ", "opp": "❌ Rakip bildi: "}.get(last.get("winner"), "⌛ Kimse bilemedi: ")
+            who = {"me": "Sen bildin: ", "opp": "Rakip bildi: "}.get(last.get("winner"), "Kimse bilemedi: ")
             self.d_info.configure(text=sub)
             self.d_word.configure(text=who + str(last.get("answer", "")))
         elif ph == "finished":
-            names = {"win": "🏆 Kazandın!", "lose": "Kaybettin", "draw": "🤝 Berabere"}
+            names = {"win": "Kazandın!", "lose": "Kaybettin", "draw": "Berabere"}
             self.d_info.configure(text="%s – %s%s" % (v["my_score"], v["opp_score"], ("   ·   +%s altın" % v["gold"]) if v.get("gold") else ""))
             self.d_word.configure(text=names.get(v.get("result"), "Kapışma bitti"))
             self.d_timer.configure(text="")
@@ -972,7 +987,7 @@ class App(tk.Tk):
 
         def ok(r):
             if r.get("result") == "wrong":
-                self.d_info.configure(text="❌ Yanlış, kısa süre kilitlisin")
+                self.d_info.configure(text="Yanlış, kısa süre kilitlisin")
         self.call(lambda: self.client.duel_guess(did, text), ok, lambda e: self.d_info.configure(text=str(e)))
 
     def duel_leave(self):

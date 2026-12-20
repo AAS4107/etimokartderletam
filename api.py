@@ -198,6 +198,37 @@ class Client:
     def shop_equip(self, item_id):
         return self.post("/api/shop/equip", {"item_id": item_id})
 
+    # --- Etimoyol, basarimlar, seriler, Etimozeka ---
+    def pass_info(self):
+        return self.get("/api/pass")
+
+    def pass_claim(self, track, tier):
+        return self.post("/api/pass/claim", {"track": track, "tier": tier})
+
+    def pass_claim_all(self):
+        return self.post("/api/pass/claim_all", {})
+
+    def pass_premium(self):
+        return self.post("/api/pass/premium", {})
+
+    def achievements(self):
+        return self.get("/api/achievements")
+
+    def achievement_claim(self, key):
+        return self.post("/api/achievements/claim", {"key": key})
+
+    def streaks(self):
+        return self.get("/api/streaks")
+
+    def streak_claim(self):
+        return self.post("/api/streaks/claim", {})
+
+    def zeka(self, message):
+        return self.post("/api/etimozeka", {"message": message}, timeout=90)
+
+    def zeka_status(self):
+        return self.get("/api/etimozeka/durum")
+
     # --- arkadaşlar ---
     def friends(self):
         return self.get("/api/friends")
