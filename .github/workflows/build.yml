@@ -226,8 +226,9 @@ jobs:
           name: HATA-LOGU-linux-${{ matrix.arch }}
           path: build.log
           if-no-files-found: ignore
+          retention-days: 1
       - uses: actions/upload-artifact@v4
-        with: { name: "Etimokart-Linux-${{ matrix.arch, retention-days: 1 }}", path: cikti/* }
+        with: { name: "Etimokart-Linux-${{ matrix.arch }}", path: cikti/*, retention-days: 1 }
 
   # ---------------------------------------------------------- macOS (.dmg)
   macos-apple-silicon:
@@ -375,6 +376,7 @@ jobs:
           name: HATA-LOGU-android-apk
           path: build.log
           if-no-files-found: ignore
+          retention-days: 1
 
   android-aab:
     needs: hazirlik
@@ -470,6 +472,7 @@ jobs:
           name: HATA-LOGU-android-aab
           path: build.log
           if-no-files-found: ignore
+          retention-days: 1
 
   # ---------------------------------------------------------- TOPLAMA + GPG IMZASI
   toplama:
