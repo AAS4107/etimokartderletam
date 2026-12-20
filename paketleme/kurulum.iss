@@ -28,7 +28,7 @@ Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "..\dist\Etimokart.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist_klasor\Etimokart\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Etimokart"; Filename: "{app}\Etimokart.exe"

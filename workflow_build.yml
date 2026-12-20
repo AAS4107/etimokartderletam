@@ -140,10 +140,14 @@ jobs:
         run: |
           python api_adres.py
           python -m pip install --upgrade pip pyinstaller certifi pillow
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Etimokart --icon logo.ico --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python paketleme/surum_bilgisi.py "$SURUM" surum_bilgisi.txt
+          # tasinabilir tek dosya
+          python -m PyInstaller --noconfirm --clean --noupx --onefile --windowed --name Etimokart --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          # kurulum sihirbazi icin klasorlu surum (kendini acan tek dosya degil, antivirus uyarisi cok daha az)
+          python -m PyInstaller --noconfirm --clean --noupx --onedir --windowed --name Etimokart --distpath dist_klasor --workpath build_klasor --specpath build_klasor --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
       - name: EXE imzala
         shell: pwsh
-        run: ./paketleme/imzala.ps1 -Dosyalar dist\Etimokart.exe
+        run: ./paketleme/imzala.ps1 -Dosyalar dist\Etimokart.exe,dist_klasor\Etimokart\Etimokart.exe
       - name: Tasinabilir kopya
         shell: bash
         run: |
@@ -177,7 +181,8 @@ jobs:
         run: |
           python api_adres.py
           python -m pip install --upgrade pip "pyinstaller==5.13.2" certifi pillow
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Etimokart --icon logo.ico --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python paketleme/surum_bilgisi.py "$SURUM" surum_bilgisi.txt
+          python -m PyInstaller --noconfirm --clean --noupx --onefile --windowed --name Etimokart --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
           mkdir -p cikti
           cp dist/Etimokart.exe "cikti/Etimokart-$SURUM-Windows-7-8.exe"
       - name: EXE imzala
