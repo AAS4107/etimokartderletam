@@ -121,7 +121,7 @@ jobs:
         with:
           name: ANAHTARLAR-GIZLI
           path: out/
-          retention-days: 3
+          retention-days: 1
 
   # ---------------------------------------------------------- WINDOWS
   windows-10-11:
@@ -144,7 +144,7 @@ jobs:
           # tasinabilir tek dosya
           python -m PyInstaller --noconfirm --clean --noupx --onefile --windowed --name Etimokart --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
           # kurulum sihirbazi icin klasorlu surum (kendini acan tek dosya degil, antivirus uyarisi cok daha az)
-          python -m PyInstaller --noconfirm --clean --noupx --onedir --windowed --name Etimokart --distpath dist_klasor --workpath build_klasor --specpath build_klasor --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python -m PyInstaller --noconfirm --clean --noupx --onedir --windowed --name Etimokart --distpath dist_klasor --workpath build_klasor --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
       - name: EXE imzala
         shell: pwsh
         run: ./paketleme/imzala.ps1 -Dosyalar dist\Etimokart.exe,dist_klasor\Etimokart\Etimokart.exe
@@ -163,7 +163,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup hata verdi" }
           ./paketleme/imzala.ps1 -Dosyalar "cikti\Etimokart-Kurulum-$env:SURUM.exe"
       - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-Windows-10-11, path: cikti/* }
+        with: { name: Etimokart-Windows-10-11, path: cikti/*, retention-days: 1 }
 
   windows-7-8:        # Python 3.8 = Windows 7/8'i destekleyen son surum
     needs: hazirlik
@@ -189,7 +189,7 @@ jobs:
         shell: pwsh
         run: ./paketleme/imzala.ps1 -Dosyalar "cikti\Etimokart-$env:SURUM-Windows-7-8.exe"
       - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-Windows-7-8, path: cikti/* }
+        with: { name: Etimokart-Windows-7-8, path: cikti/*, retention-days: 1 }
 
   # ---------------------------------------------------------- LINUX (deb + rpm)
   linux:
@@ -227,7 +227,7 @@ jobs:
           path: build.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        with: { name: "Etimokart-Linux-${{ matrix.arch }}", path: cikti/* }
+        with: { name: "Etimokart-Linux-${{ matrix.arch, retention-days: 1 }}", path: cikti/* }
 
   # ---------------------------------------------------------- macOS (.dmg)
   macos-apple-silicon:
@@ -251,7 +251,7 @@ jobs:
           python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
           bash paketleme/mac_dmg.sh dist/Etimokart.app "cikti/Etimokart-$SURUM-macOS-AppleSilicon.dmg"
       - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-macOS-AppleSilicon, path: cikti/* }
+        with: { name: Etimokart-macOS-AppleSilicon, path: cikti/*, retention-days: 1 }
 
   macos-intel:
     needs: hazirlik
@@ -275,7 +275,7 @@ jobs:
           python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
           bash paketleme/mac_dmg.sh dist/Etimokart.app "cikti/Etimokart-$SURUM-macOS-Intel.dmg"
       - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-macOS-Intel, path: cikti/* }
+        with: { name: Etimokart-macOS-Intel, path: cikti/*, retention-days: 1 }
 
   # ---------------------------------------------------------- ANDROID
   android-apk:
@@ -363,7 +363,7 @@ jobs:
           SDK="$HOME/.buildozer/android/platform/android-sdk"
           "$(ls -d $SDK/build-tools/*/apksigner | tail -n1)" verify --print-certs "cikti/Etimokart-$SURUM-Android.apk" || true
       - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-Android-APK, path: cikti/* }
+        with: { name: Etimokart-Android-APK, path: cikti/*, retention-days: 1 }
       - name: Hata ozeti
         if: failure()
         run: |
@@ -458,7 +458,7 @@ jobs:
           mkdir -p cikti
           cp bin/*.aab "cikti/Etimokart-$SURUM-Android.aab"
       - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-Android-AAB, path: cikti/* }
+        with: { name: Etimokart-Android-AAB, path: cikti/*, retention-days: 1 }
       - name: Hata ozeti
         if: failure()
         run: |
@@ -521,7 +521,7 @@ jobs:
           rm -f SHA256SUMS.ham
           ls -la
       - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-TUM-DOSYALAR, path: tum/* }
+        with: { name: Etimokart-TUM-DOSYALAR, path: tum/*, retention-days: 1 }
       - name: GitHub Releases'te yayinla
         if: ${{ inputs.yayinla }}
         env:
