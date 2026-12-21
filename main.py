@@ -11,6 +11,7 @@ from kivy.core.window import Window
 from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
@@ -493,8 +494,6 @@ class ShopScreen(Base):
             col = BoxLayout(orientation="vertical")
             col.add_widget(Label(text=it["name"], bold=True, font_size=sp(15), color=p["fg"], halign="left",
                                  text_size=(dp(200), None)))
-            col.add_widget(Label(text=it["desc"], font_size=sp(12), color=p["sub"], halign="left",
-                                 text_size=(dp(200), None)))
             top.add_widget(col)
             row.add_widget(top)
             row.add_widget(Btn(label, lambda it=it: a.shop_buy(it), color, height=40, size=14))
@@ -955,7 +954,21 @@ class EtimokartApp(App):
                      else self.sm.get_screen("login").err.__setattr__("text", e.msg))
         else:
             self.sm.current = "login"
-        return self.sm
+        self.root_box = FloatLayout()
+        self.root_box.add_widget(self.sm)
+        self.fab = Button(text="Etimozeka", background_normal="", background_down="", background_color=hexc("#0ea5e9"),
+                          color=(1, 1, 1, 1), bold=True, font_size=sp(14), size_hint=(None, None),
+                          size=(dp(118), dp(46)), pos_hint={"right": 0.97, "y": 0.02})
+        self.fab.bind(on_release=lambda *_: self.goto("zeka"))
+        self.sm.bind(current=self._fab_goster)
+        return self.root_box
+
+    def _fab_goster(self, *_):
+        goster = self.user and self.sm.current in ("main", "difficulty", "shop", "board", "yol", "friends")
+        if goster and self.fab.parent is None:
+            self.root_box.add_widget(self.fab)
+        elif not goster and self.fab.parent is not None:
+            self.root_box.remove_widget(self.fab)
 
     # --- iş parçacığı yardımcıları ---
     def bg(self, fn, ok=None, err=None):

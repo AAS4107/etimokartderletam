@@ -42,6 +42,7 @@ class YolEkranlari:
         self.clear()
         self._on_menu = False
         self.topbar("Etimoyol", self.screen_menu)
+        self.fab()
         self._sekmeler("Etimoyol")
         inner = self._liste()
         msg = self.label(inner, "Yükleniyor…", 12, color=self.pal["sub"])
@@ -92,6 +93,7 @@ class YolEkranlari:
         self.clear()
         self._on_menu = False
         self.topbar("Etimoyol", self.screen_menu)
+        self.fab()
         self._sekmeler("Başarımlar")
         inner = self._liste()
         msg = self.label(inner, "Yükleniyor…", 12, color=self.pal["sub"])
@@ -127,6 +129,7 @@ class YolEkranlari:
         self.clear()
         self._on_menu = False
         self.topbar("Etimoyol", self.screen_menu)
+        self.fab()
         self._sekmeler("Seriler")
         inner = self._liste()
         msg = self.label(inner, "Yükleniyor…", 12, color=self.pal["sub"])

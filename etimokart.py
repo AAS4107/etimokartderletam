@@ -163,6 +163,8 @@ class App(YolEkranlari, tk.Tk):
         self.body.configure(bg=self.pal["bg"])
         self.configure(bg=self.pal["bg"])
         self.unbind_all("<MouseWheel>")
+        if getattr(self, "_fab", None):
+            self._fab.place_forget()
 
     def label(self, parent, text, size=12, bold=False, color=None, **kw):
         return tk.Label(parent, text=text, font=(FONT, size, "bold" if bold else "normal"),
@@ -367,6 +369,7 @@ class App(YolEkranlari, tk.Tk):
     def screen_menu(self):
         self.clear()
         self._on_menu = True
+        self.fab()
         u = self.user
         head = tk.Frame(self.body, bg=self.pal["bg"])
         head.pack(fill="x", padx=20, pady=(16, 4))
@@ -394,6 +397,18 @@ class App(YolEkranlari, tk.Tk):
         for text, cmd, color in entries:
             self.button(grid, text, cmd, color, size=13).pack(fill="x", pady=5)
 
+    def fab(self, goster=True):
+        b = getattr(self, "_fab", None)
+        if b is None:
+            b = self.button(self, "Etimozeka", self.screen_zeka, "#0ea5e9", size=11)
+            self._fab = b
+        if goster and self.user:
+            b.configure(bg="#0ea5e9")
+            b.place(relx=1.0, rely=1.0, x=-18, y=-18, anchor="se")
+            b.lift()
+        else:
+            b.place_forget()
+
     def toggle_theme(self):
         self.prefs.set(dark_mode=not (self.prefs.get("dark_mode") is not False))
         self.screen_menu()
@@ -412,6 +427,7 @@ class App(YolEkranlari, tk.Tk):
     def screen_profile(self):
         self.clear()
         self._on_menu = False
+        self.fab()
         self.topbar("Hesabım", self.screen_menu)
         c = self.card()
         c.pack(fill="x", padx=20, pady=6)
@@ -676,6 +692,7 @@ class App(YolEkranlari, tk.Tk):
     def screen_board(self):
         self.clear()
         self._on_menu = False
+        self.fab()
         self.topbar("Sıralama Tablosu (İlk 100)", self.screen_menu)
         holder = tk.Frame(self.body, bg=self.pal["bg"])
         holder.pack(fill="both", expand=True, padx=18, pady=6)
@@ -701,6 +718,7 @@ class App(YolEkranlari, tk.Tk):
     def screen_shop(self):
         self.clear()
         self._on_menu = False
+        self.fab()
         bar = self.topbar("Mağaza", self.screen_menu)
         self.shop_gold = self.label(bar, "", 13, True, "#f1c40f")
         self.shop_gold.pack(side="right")
@@ -733,7 +751,6 @@ class App(YolEkranlari, tk.Tk):
                 txt = tk.Frame(row, bg=row.cget("bg"))
                 txt.pack(side="left", fill="x", expand=True)
                 self.label(txt, it["name"], 12, True, anchor="w").pack(anchor="w")
-                self.label(txt, it.get("desc", ""), 10, color=self.pal["sub"], anchor="w").pack(anchor="w")
                 if it["active"]:
                     self.label(row, "✓ Kullanımda", 11, True, "#10b981").pack(side="right")
                 elif it["owned"]:
