@@ -6,7 +6,7 @@ on:
       surum:
         description: "Surum numarasi (ornek 5.0 veya 5.1.2)"
         required: true
-        default: "5.0"
+        default: "6.0"
       api_url:
         description: "Sunucu adresi (bos = api.py'deki varsayilan)"
         required: false
