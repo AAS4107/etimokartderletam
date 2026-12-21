@@ -228,8 +228,16 @@ jobs:
       - name: Ubuntu 22.04 konteynerinde derle ve paketle
         run: |
           set -o pipefail
-          docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src ubuntu:22.04 \
-            bash paketleme/linux_paketle.sh "${{ matrix.arch }}" "$SURUM" 2>&1 | tee build.log
+          # QEMU altinda libc-bin bazen cokuyor (exit 139); en fazla 4 kez dene
+          for deneme in 1 2 3 4; do
+            echo "== deneme $deneme"
+            if docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src ubuntu:22.04 \
+                 bash paketleme/linux_paketle.sh "${{ matrix.arch }}" "$SURUM" 2>&1 | tee -a build.log; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
       - name: Hata ozeti
         if: failure()
         run: |
