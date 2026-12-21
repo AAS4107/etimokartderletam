@@ -1,6 +1,9 @@
 name: Etimokart derle ve imzala (tum sistemler)
 
 on:
+  push:
+    branches:
+      - etimokartrelease1.0
   workflow_dispatch:
     inputs:
       surum:
@@ -36,8 +39,8 @@ permissions:
   contents: write
 
 env:
-  SURUM: ${{ inputs.surum }}
-  API: ${{ inputs.api_url }}
+  SURUM: ${{ inputs.surum || '6.0' }}
+  API: ${{ inputs.api_url || '' }}
 
 jobs:
   hazirlik:
