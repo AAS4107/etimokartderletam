@@ -699,6 +699,10 @@ class FriendsScreen(Base):
             ev.cancel()
             self.poll_ev = None
 
+    def random_cancel(self):
+        app().random_ariyor = False
+        self.act(app().client.duel_random_cancel)
+
     def say(self, text, ok=True):
         self.msg.text, self.msg.color = text, hexc("#27ae60") if ok else hexc("#e74c3c")
 
@@ -727,7 +731,7 @@ class FriendsScreen(Base):
     def fill(self, res, force):
         a, p = app(), app().pal
         fr, du = res
-        sig = repr((fr, [(d["id"], d["level"]) for d in du["incoming"]], du["active"], du["history"]))
+        sig = repr((fr, [(d["id"], d["level"]) for d in du["incoming"]], du["active"], du["history"], du.get("searching")))
         if sig == self.sig and not force:
             return
         self.sig = sig
@@ -737,6 +741,19 @@ class FriendsScreen(Base):
         def head(t):
             self.box.add_widget(Txt(t, 16, hexc("#f39c12"), bold=True, halign="left"))
 
+        if du["active"] and getattr(a, "random_ariyor", False):
+            a.random_ariyor = False
+            return a.open_duel(du["active"])
+        if not du.get("searching"):
+            a.random_ariyor = False
+        if not du["active"]:
+            if du.get("searching"):
+                row = Card(p["card"])
+                row.add_widget(Txt("Rakip aranıyor... (%s)" % du["searching"]["level"], 14))
+                row.add_widget(Btn("Aramayı bırak", lambda: self.random_cancel(), "#78909c", height=40, size=14))
+                self.box.add_widget(row)
+            else:
+                self.box.add_widget(Btn("Rastgele rakip bul", lambda: a.pick_random_level(), "#e84393"))
         if du["active"]:
             self.box.add_widget(Btn("Devam eden kapışmaya dön", lambda: a.open_duel(du["active"]), "#d35400"))
         if du["incoming"]:
@@ -1210,6 +1227,26 @@ class EtimokartApp(App):
             self.duel_id = r["duel_id"]
             self.goto("duel")
         self.bg(lambda: self.client.duel_invite(friend, level), ok, lambda e: self.notice(e.msg))
+
+    def pick_random_level(self):
+        box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(12))
+        pop = Popup(title="Rastgele rakip", content=box, size_hint=(0.88, None), height=dp(330))
+        box.add_widget(Txt("Seviye seç (aynı seviyede bekleyen biriyle eşleşirsin):", 14))
+        for key, label, color in core.LEVELS:
+            box.add_widget(Btn(label, lambda k=key: (pop.dismiss(), self.random_duel(k)), color, height=44))
+        box.add_widget(Btn("Vazgeç", pop.dismiss, "#78909c", height=40))
+        pop.open()
+
+    def random_duel(self, level):
+        def ok(r):
+            if r.get("matched"):
+                self.duel_id = r["duel_id"]
+                self.goto("duel")
+            else:
+                self.random_ariyor = True
+                self.friend_msg = r.get("message", "Rakip aranıyor...")
+                self.goto("friends")
+        self.bg(lambda: self.client.duel_random(level), ok, lambda e: self.notice(e.msg))
 
     def accept_duel(self, duel_id):
         def ok(r):

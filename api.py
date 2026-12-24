@@ -252,6 +252,12 @@ class Client:
     def duel_invite(self, username, level):
         return self.post("/api/duel/invite", {"username": username, "level": level})
 
+    def duel_random(self, level):
+        return self.post("/api/duel/random", {"level": level})
+
+    def duel_random_cancel(self):
+        return self.post("/api/duel/random_cancel", {})
+
     def duel_accept(self, duel_id):
         return self.post("/api/duel/accept", {"duel_id": duel_id})
 

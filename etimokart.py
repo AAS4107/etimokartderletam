@@ -842,6 +842,17 @@ class App(YolEkranlari, tk.Tk):
                 self.label(t, sub, 10, color=self.pal["sub"], anchor="w").pack(anchor="w")
             for text_, color, cmd in reversed(buttons):
                 self.button(r, text_, cmd, color, size=10).pack(side="right", padx=3)
+        if d.get("active") and getattr(self, "fr_random", False):
+            self.fr_random = False
+            return self.screen_duel(d["active"])
+        if not d.get("searching"):
+            self.fr_random = False
+        if not d.get("active"):
+            head("Rastgele rakip")
+            if d.get("searching"):
+                row("Rakip aranıyor...", LEVEL_NAME.get(d["searching"]["level"], ""), [("Bırak", "#7f8c8d", self.random_cancel)])
+            else:
+                row("Rastgele biriyle kapış", "Seçili seviyede bekleyen bir oyuncuyla eşleşirsin", [("Rakip bul", "#e84393", self.random_duel)])
         if d.get("active"):
             head("Devam eden kapışma")
             row("Kapışmaya dön", "", [("Dön", "#8e44ad", lambda i=d["active"]: self.screen_duel(i))])
@@ -880,6 +891,21 @@ class App(YolEkranlari, tk.Tk):
         lvl = self.fr_level.get()
         self.call(lambda: self.client.duel_invite(name, lvl), lambda r: self.screen_duel(r["duel_id"]),
                   lambda e: self.fr_say(str(e), False))
+
+    def random_duel(self):
+        lvl = self.fr_level.get()
+
+        def ok(r):
+            if r.get("matched"):
+                self.screen_duel(r["duel_id"])
+            else:
+                self.fr_random = True
+                self.fr_say(r.get("message", "Rakip aranıyor..."), True)
+        self.call(lambda: self.client.duel_random(lvl), ok, lambda e: self.fr_say(str(e), False))
+
+    def random_cancel(self):
+        self.fr_random = False
+        self.call(lambda: self.client.duel_random_cancel(), lambda r: self.fr_load(), lambda e: self.fr_say(str(e), False))
 
     def duel_accept(self, did):
         self.call(lambda: self.client.duel_accept(did), lambda r: self.screen_duel(r["duel_id"]),
