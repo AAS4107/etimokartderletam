@@ -151,6 +151,11 @@ class Client:
         self.token = r["token"]
         return r
 
+    def recover(self, username, recovery_code, new_password):
+        r = self.post("/api/recover", {"username": username, "recovery_code": recovery_code, "new_password": new_password})
+        self.token = r["token"]
+        return r
+
     def login(self, username, password):
         r = self.post("/api/login", {"username": username, "password": password})
         self.token = r["token"]

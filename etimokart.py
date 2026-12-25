@@ -287,6 +287,7 @@ class App(YolEkranlari, tk.Tk):
         self.auth_msg.pack(pady=4)
         self.auth_btn = self.button(c, "Giriş Yap", self.submit_auth)
         self.auth_btn.pack(fill="x", pady=(4, 0))
+        self.button(c, "Şifremi unuttum (kurtarma koduyla)", self.sifre_kurtar, "#546e7a", size=10).pack(fill="x", pady=(6, 0))
         self.e_pass.bind("<Return>", lambda e: self.submit_auth())
         self.e_user.bind("<Return>", lambda e: self.e_pass.focus_set())
         last = self.prefs.get("username")
@@ -295,6 +296,50 @@ class App(YolEkranlari, tk.Tk):
             self.e_pass.focus_set()
         else:
             self.e_user.focus_set()
+
+    def kurtarma_kodu_goster(self, kod, baslik="Kurtarma kodun"):
+        """Kodu seçilip kopyalanabilir bir pencerede gösterir; bir daha gösterilmez."""
+        pen = tk.Toplevel(self)
+        pen.title(baslik)
+        pen.transient(self)
+        pen.resizable(False, False)
+        tk.Label(pen, text="Şifreni unutursan hesabını bu kodla geri alırsın.\nKimseyle paylaşma; bir kâğıda yaz. Bu kod bir daha gösterilmez.",
+                 justify="center", padx=16, pady=10).pack()
+        e = tk.Entry(pen, justify="center", font=("Consolas", 16, "bold"), width=22)
+        e.insert(0, kod)
+        e.configure(state="readonly")
+        e.pack(padx=16, pady=6)
+
+        def kopyala():
+            self.clipboard_clear()
+            self.clipboard_append(kod)
+            kb.configure(text="Kopyalandı")
+        kb = tk.Button(pen, text="Kopyala", command=kopyala)
+        kb.pack(pady=4)
+        tk.Button(pen, text="Yazdım, devam", command=pen.destroy, bg="#27ae60", fg="white").pack(pady=(4, 12))
+        pen.grab_set()
+        self.wait_window(pen)
+
+    def sifre_kurtar(self):
+        from tkinter import simpledialog
+        ad = simpledialog.askstring("Şifremi unuttum", "Kullanıcı adın:", initialvalue=self.e_user.get().strip(), parent=self)
+        if not ad:
+            return
+        kod = simpledialog.askstring("Şifremi unuttum", "Kurtarma kodun (ABCD-EFGH-...):", parent=self)
+        if not kod:
+            return
+        yeni = simpledialog.askstring("Şifremi unuttum", "Yeni şifre (en az 6 karakter):", show="*", parent=self)
+        if not yeni or len(yeni) < 6:
+            self.auth_msg.configure(text="Yeni şifre en az 6 karakter olmalı.", fg="#ef4444")
+            return
+
+        def ok(res):
+            self.prefs.set(token=res["token"], username=res["user"]["username"])
+            if res.get("recovery_code"):
+                self.kurtarma_kodu_goster(res["recovery_code"], "Yeni kurtarma kodun")
+            self.enter(res["user"])
+        self.call(lambda: self.client.recover(ad.strip(), kod.strip(), yeni), ok,
+                  lambda e: self.auth_msg.configure(text=str(e), fg="#ef4444"))
 
     def _auth_tab(self, mode):
         self.auth_mode = mode
@@ -321,6 +366,8 @@ class App(YolEkranlari, tk.Tk):
         def ok(res):
             self.busy = False
             self.prefs.set(token=res["token"], username=res["user"]["username"])
+            if res.get("recovery_code") and self.auth_mode == "register":
+                self.kurtarma_kodu_goster(res["recovery_code"])
             self.enter(res["user"])
 
         def bad(e):

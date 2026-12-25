@@ -14,6 +14,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
+from kivy.core.clipboard import Clipboard
 from kivy.uix.popup import Popup
 from kivy.uix.screenmanager import NoTransition, Screen, ScreenManager
 from kivy.uix.scrollview import ScrollView
@@ -195,6 +196,7 @@ class LoginScreen(AuthBase):
             Txt("ETİMOKART", 30, bold=True), Txt("Kelime evrimini keşfet, altınları topla!", 14, p["sub"]),
             self.u, self.pw, self.err, self.main_btn,
             Btn("Hesabın yok mu?  Kayıt Ol", lambda: a.goto("register"), "#00000000", "#5dade2", height=44, size=15),
+            Btn("Şifremi unuttum (kurtarma koduyla)", lambda: a.sifre_kurtar(self.u.text.strip()), "#00000000", "#5dade2", height=40, size=13),
         ])
 
     def go(self):
@@ -1056,8 +1058,44 @@ class EtimokartApp(App):
         return True
 
     # --- hesap ---
+    def kurtarma_kodu_goster(self, kod, baslik="Kurtarma kodun"):
+        """Kodu seçilip kopyalanabilir bir kutuda gösterir; bir daha gösterilmez."""
+        box = BoxLayout(orientation="vertical", spacing=dp(10), padding=dp(12))
+        box.add_widget(Txt("Şifreni unutursan hesabını bu kodla geri alırsın. Kimseyle paylaşma; bir kâğıda yaz. Bu kod bir daha gösterilmez.", 13))
+        alan = TextInput(text=kod, readonly=True, multiline=False, font_size=sp(22), halign="center", size_hint_y=None, height=dp(56))
+        box.add_widget(alan)
+        pop = Popup(title=baslik, content=box, size_hint=(0.92, None), height=dp(340), auto_dismiss=False)
+        box.add_widget(Btn("Kopyala", lambda: (Clipboard.copy(kod)), "#546e7a", height=44))
+        box.add_widget(Btn("Yazdım, devam", pop.dismiss, "#27ae60", height=48))
+        pop.open()
+
+    def sifre_kurtar(self, ad=""):
+        box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(12))
+        u, k, n = Field("Kullanıcı adı"), Field("Kurtarma kodu (ABCD-EFGH-...)"), Field("Yeni şifre (en az 6 karakter)", password=True)
+        u.text = ad
+        err = Txt("", 13, hexc("#e74c3c"), bold=True)
+        pop = Popup(title="Şifremi unuttum", content=box, size_hint=(0.92, None), height=dp(430))
+
+        def gonder():
+            if len(k.text.strip()) < 12 or len(n.text) < 6:
+                err.text = "Kodu ve en az 6 karakterlik yeni şifreyi gir."
+                return
+            def ok(r):
+                pop.dismiss()
+                self.after_auth(r, False)
+                if r.get("recovery_code"):
+                    self.kurtarma_kodu_goster(r["recovery_code"], "Yeni kurtarma kodun")
+            self.bg(lambda: self.client.recover(u.text.strip(), k.text.strip(), n.text), ok, lambda e: setattr(err, "text", getattr(e, "msg", str(e))))
+        for w in (u, k, n, err):
+            box.add_widget(w)
+        box.add_widget(Btn("Şifremi yenile", gonder, "#2980b9", height=48))
+        box.add_widget(Btn("Vazgeç", pop.dismiss, "#78909c", height=40))
+        pop.open()
+
     def after_auth(self, res, fresh):
         self.prefs.set(token=res["token"], username=res["user"]["username"])
+        if res.get("recovery_code") and fresh:
+            self.kurtarma_kodu_goster(res["recovery_code"])
         if fresh:
             self.flash = f"Kayıt başarılı, hoş geldin {res['user']['username']}! Hediye 50 Altın hesabına yüklendi."
         self.bg(self.client.shop, lambda s: self.enter(res["user"], s),
