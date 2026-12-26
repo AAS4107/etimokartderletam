@@ -57,7 +57,7 @@ jobs:
         if: ${{ !inputs.anahtar_olustur }}
         run: |
           eksik=0
-          for f in api.py api_adres.py belgeler/GIZLILIK_VE_VERI.md belgeler/KURULUM_KILAVUZU.md belgeler/TEKNIK_OZET.md buildozer.spec core.py etimokart.py yol_tk.py hata_kaydi.py icon.png icon_bg.png icon_fg.png logo.ico logo.png main.py paketleme/entitlements.plist paketleme/etimokart.desktop paketleme/imzala.ps1 paketleme/kurulum.iss paketleme/linux_paketle.sh paketleme/mac_dmg.sh paketleme/paketle_fonksiyonlari.sh presplash.png; do
+          for f in api.py api_adres.py belgeler/GIZLILIK_VE_VERI.md belgeler/KURULUM_KILAVUZU.md belgeler/TEKNIK_OZET.md buildozer.spec core.py etimokart.py yol_tk.py bildirim.py hata_kaydi.py icon.png icon_bg.png icon_fg.png logo.ico logo.png main.py paketleme/entitlements.plist paketleme/etimokart.desktop paketleme/imzala.ps1 paketleme/kurulum.iss paketleme/linux_paketle.sh paketleme/mac_dmg.sh paketleme/paketle_fonksiyonlari.sh presplash.png; do
             if [ ! -f "$f" ]; then echo "::error::EKSIK DOSYA: $f (depoya yukle)"; eksik=1; fi
           done
           if [ "$eksik" = "1" ]; then
@@ -156,9 +156,9 @@ jobs:
           python -m pip install --upgrade pip pyinstaller certifi pillow
           python paketleme/surum_bilgisi.py "$SURUM" surum_bilgisi.txt
           # tasinabilir tek dosya
-          python -m PyInstaller --noconfirm --clean --noupx --onefile --windowed --name Etimokart --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python -m PyInstaller --noconfirm --clean --noupx --onefile --windowed --name Etimokart --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
           # kurulum sihirbazi icin klasorlu surum (kendini acan tek dosya degil, antivirus uyarisi cok daha az)
-          python -m PyInstaller --noconfirm --clean --noupx --onedir --windowed --name Etimokart --distpath dist_klasor --workpath build_klasor --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python -m PyInstaller --noconfirm --clean --noupx --onedir --windowed --name Etimokart --distpath dist_klasor --workpath build_klasor --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
       - name: EXE imzala
         shell: pwsh
         run: ./paketleme/imzala.ps1 -Dosyalar dist\Etimokart.exe,dist_klasor\Etimokart\Etimokart.exe
@@ -198,7 +198,7 @@ jobs:
           python api_adres.py
           python -m pip install --upgrade pip "pyinstaller==5.13.2" certifi pillow
           python paketleme/surum_bilgisi.py "$SURUM" surum_bilgisi.txt
-          python -m PyInstaller --noconfirm --clean --noupx --onefile --windowed --name Etimokart --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python -m PyInstaller --noconfirm --clean --noupx --onefile --windowed --name Etimokart --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
           mkdir -p cikti
           cp dist/Etimokart.exe "cikti/Etimokart-$SURUM-Windows-7-8.exe"
       - name: EXE imzala
@@ -276,7 +276,7 @@ jobs:
       - run: |
           python api_adres.py
           python -m pip install --upgrade pip pyinstaller certifi pillow
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
           bash paketleme/mac_dmg.sh dist/Etimokart.app "cikti/Etimokart-$SURUM-macOS-AppleSilicon.dmg"
       - name: Sonuc dosyalarini ara surume yukle
         env:
@@ -302,7 +302,7 @@ jobs:
       - run: |
           python api_adres.py
           python -m pip install --upgrade pip pyinstaller certifi pillow
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
           bash paketleme/mac_dmg.sh dist/Etimokart.app "cikti/Etimokart-$SURUM-macOS-Intel.dmg"
       - name: Sonuc dosyalarini ara surume yukle
         env:

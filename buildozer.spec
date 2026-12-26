@@ -10,10 +10,10 @@ icon.adaptive_foreground.filename = %(source.dir)s/icon_fg.png
 icon.adaptive_background.filename = %(source.dir)s/icon_bg.png
 presplash.filename = %(source.dir)s/presplash.png
 android.presplash_color = #F7F7F2
-requirements = python3,kivy==2.3.0,certifi,openssl
+requirements = python3,kivy==2.3.0,certifi,openssl,plyer
 orientation = portrait
 fullscreen = 0
-android.permissions = INTERNET
+android.permissions = INTERNET,POST_NOTIFICATIONS
 android.api = 34
 android.minapi = 24
 android.ndk = 25b

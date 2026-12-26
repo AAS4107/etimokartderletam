@@ -9,6 +9,7 @@ import tkinter as tk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api
+import bildirim
 import hata_kaydi
 from yol_tk import YolEkranlari
 
@@ -371,6 +372,7 @@ class App(YolEkranlari, tk.Tk):
 
     def enter(self, u):
         self.user = u
+        self.bildirim_kontrol()
         self.screen_menu()
         self.call(self.client.shop, self._shop_ok, lambda e: None, keep=True)
 
@@ -417,6 +419,7 @@ class App(YolEkranlari, tk.Tk):
                    ("Mağaza", self.screen_shop, "#8e44ad"),
                    ("Arkadaşlar ve kapışma" + ("  (%d)" % pend if pend else ""), self.screen_friends, "#d35400"),
                    ("Hesabım", self.screen_profile, "#2980b9"),
+                   ("Bildirim: " + ("Açık" if bildirim.acik_mi(self.prefs) else "Kapalı"), self.bildirim_degistir, "#546e7a"),
                    ("Koyu / açık görünüm", self.toggle_theme, "#546e7a"),
                    ("Çıkış Yap", self.logout, "#7f8c8d")]
         for text, cmd, color in entries:
@@ -433,6 +436,50 @@ class App(YolEkranlari, tk.Tk):
             b.lift()
         else:
             b.place_forget()
+
+    def bildirim_degistir(self):
+        if bildirim.acik_mi(self.prefs):
+            bildirim.kapat(self.prefs)
+        else:
+            bildirim.ac(self.prefs)
+            self.bildirim_kontrol()
+        self.screen_menu()
+
+    def bildirim_kontrol(self):
+        if getattr(self, "_bildirim_dongu", False) is False:
+            self._bildirim_dongu = True
+            self.after(30000, self._bildirim_tekrar)
+        if not getattr(self, "user", None) or not bildirim.acik_mi(self.prefs) or getattr(self, "_bildirim_calisiyor", False):
+            return
+        self._bildirim_calisiyor = True
+
+        def bitti(*_):
+            self._bildirim_calisiyor = False
+
+        def goster(liste):
+            bitti()
+            for baslik, metin, _ in liste:
+                if not bildirim.sistem_bildirimi(baslik, metin):
+                    self.bildirim_kutusu(baslik, metin)
+        self.call(lambda: bildirim.kontrol(self.prefs, self.client), goster, bitti, keep=True)
+
+    def _bildirim_tekrar(self):
+        self.bildirim_kontrol()
+        self.after(30000, self._bildirim_tekrar)
+
+    def bildirim_kutusu(self, baslik, metin):
+        pen = tk.Toplevel(self)
+        pen.overrideredirect(True)
+        pen.attributes("-topmost", True)
+        kutu = tk.Frame(pen, bg="#1e293b", padx=16, pady=12, highlightbackground="#f59e0b", highlightthickness=2)
+        kutu.pack()
+        tk.Label(kutu, text=baslik, bg="#1e293b", fg="#fbbf24", font=(FONT, 12, "bold")).pack(anchor="w")
+        tk.Label(kutu, text=metin, bg="#1e293b", fg="white", font=(FONT, 11), wraplength=320, justify="left").pack(anchor="w")
+        pen.update_idletasks()
+        pen.geometry("+%d+%d" % (self.winfo_screenwidth() - pen.winfo_width() - 24, self.winfo_screenheight() - pen.winfo_height() - 72))
+        pen.bind("<Button-1>", lambda e: pen.destroy())
+        kutu.bind("<Button-1>", lambda e: pen.destroy())
+        pen.after(9000, pen.destroy)
 
     def toggle_theme(self):
         self.prefs.set(dark_mode=not (self.prefs.get("dark_mode") is not False))

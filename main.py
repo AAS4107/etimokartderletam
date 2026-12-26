@@ -23,6 +23,7 @@ from kivy.utils import get_color_from_hex as hexc, platform
 import time
 
 import api
+import bildirim
 import core
 
 Window.softinput_mode = "below_target"
@@ -261,6 +262,7 @@ class MainScreen(Base):
             Btn("Arkadaşlar & Kapışma" + (f"  ({badge} yeni)" if badge else ""), lambda: a.goto("friends"), "#d35400"),
             Btn("Mağaza (Kozmetikler)", lambda: a.open_shop(), "#8e44ad"),
             Btn("Sıralama Tablosu (İlk 100)", lambda: a.goto("board"), "#16a085"),
+            Btn("Bildirim: " + ("Açık" if bildirim.acik_mi(a.prefs) else "Kapalı"), a.bildirim_degistir, "#546e7a"),
             Btn("Koyu / Açık Görünüm", a.toggle_theme, "#546e7a"),
             Btn("Çıkış Yap", a.logout, "#c0392b"),
             Btn("Hesabı Sil", a.ask_delete, "#7b241c", height=42, size=14),
@@ -947,6 +949,7 @@ class EtimokartApp(App):
 
         Window.bind(on_keyboard=self.on_key)
         Clock.schedule_interval(self._tick, 0.08)
+        Clock.schedule_interval(self.bildirim_kontrol, 30)
 
         if self.client.token:
             self.sm.current = "login"
@@ -1009,6 +1012,30 @@ class EtimokartApp(App):
     def theme(self):
         self.pal = palette(self.user)
         Window.clearcolor = self.pal["bg"]
+
+    def bildirim_degistir(self):
+        if bildirim.acik_mi(self.prefs):
+            bildirim.kapat(self.prefs)
+        else:
+            bildirim.ac(self.prefs)
+            bildirim.android_izin_iste()
+            self.bildirim_kontrol(0)
+        self.goto("main")
+
+    def bildirim_kontrol(self, dt):
+        if not self.user or not bildirim.acik_mi(self.prefs) or getattr(self, "_bildirim_calisiyor", False):
+            return
+        self._bildirim_calisiyor = True
+
+        def bitti(*_):
+            self._bildirim_calisiyor = False
+
+        def goster(liste):
+            bitti()
+            for baslik, metin, _ in liste:
+                if not bildirim.sistem_bildirimi(baslik, metin):
+                    self.notice(baslik + "\n" + metin)
+        self.bg(lambda: bildirim.kontrol(self.prefs, self.client), goster, bitti)
 
     def toggle_theme(self):
         self.prefs.set(dark_mode=not self.prefs.get("dark_mode"))

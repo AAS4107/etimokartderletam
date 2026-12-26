@@ -258,7 +258,7 @@ class Client:
 class Settings:
     def __init__(self, path):
         self.path = path
-        self.d = {"token": "", "username": "", "dark_mode": True}
+        self.d = {"token": "", "username": "", "dark_mode": True, "bildirim": False, "bildirim_gorulen": None, "bildirim_seri": ""}
         try:
             with open(path, "r", encoding="utf-8") as f:
                 j = json.load(f)

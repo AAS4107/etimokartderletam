@@ -18,7 +18,7 @@ python -m pip install --upgrade pip pyinstaller certifi
 
 rm -rf build dist cikti; mkdir -p cikti
 python -m PyInstaller --noconfirm --clean --onefile --name etimokart \
-  --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi \
+  --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim \
   --collect-data certifi etimokart.py
 test -x dist/etimokart
 file dist/etimokart
