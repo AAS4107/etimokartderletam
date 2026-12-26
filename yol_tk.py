@@ -2,7 +2,6 @@ import tkinter as tk
 
 
 class YolEkranlari:
-    """Etimoyol, basarimlar, seriler ve Etimozeka ekranlari (Tk)."""
 
     def _sekmeler(self, aktif):
         bar = tk.Frame(self.body, bg=self.pal["bg"])
@@ -37,7 +36,6 @@ class YolEkranlari:
     def _hata(self, e):
         self.notice("Olmadı", str(e))
 
-    # ---------------------------------------------------------- Etimoyol
     def screen_yol(self):
         self.clear()
         self._on_menu = False
@@ -88,7 +86,6 @@ class YolEkranlari:
                         self.label(sat, "Kilitli", 11, color=self.pal["sub"]).pack(side="right")
         self.call(self.client.pass_info, ok, lambda e: msg.configure(text=str(e), fg="#ef4444"))
 
-    # ---------------------------------------------------------- Başarımlar
     def screen_basarim(self):
         self.clear()
         self._on_menu = False
@@ -124,7 +121,6 @@ class YolEkranlari:
                         "#0ea5e9", size=10).pack(side="right")
         self.call(self.client.achievements, ok, lambda e: msg.configure(text=str(e), fg="#ef4444"))
 
-    # ---------------------------------------------------------- Seriler
     def screen_seri(self):
         self.clear()
         self._on_menu = False
@@ -153,7 +149,6 @@ class YolEkranlari:
                 self.label(k, durum, 11, True, color="#10b981" if d.get("state") == "claimed" else self.pal["sub"]).pack(side="right")
         self.call(self.client.streaks, ok, lambda e: msg.configure(text=str(e), fg="#ef4444"))
 
-    # ---------------------------------------------------------- Etimozeka
     def screen_zeka(self):
         self.clear()
         self._on_menu = False

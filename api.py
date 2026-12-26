@@ -1,8 +1,3 @@
-"""Etimokart sunucu istemcisi (yalnızca standart kütüphane).
-
-Kivy (Android/PC) ve Tkinter masaüstü sürümü aynı dosyayı kullanır.
-Tüm çağrılar bloklayıcıdır: arayüzü dondurmamak için bir iş parçacığında (thread) çağır.
-"""
 import json
 import os
 import shutil
@@ -13,18 +8,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-# Raspberry Pi sunucunun herkese açık adresi (Cloudflare Tunnel). Ortam değişkeniyle de değiştirilebilir.
 API_URL = os.environ.get("ETIMOKART_API", "https://api.etimokart.com.tr")
 
 
-# ----------------------------------------------------------------------
-#  Uygulama veri klasörü (AppData karşılığı) - her işletim sisteminde doğru yer
-#    Windows : %APPDATA%\etimokart
-#    macOS   : ~/Library/Application Support/Etimokart
-#    Android : Kivy/p4a özel klasörü (ANDROID_PRIVATE)
-#    Linux, Pardus, Raspberry Pi, BSD, Solaris : $XDG_CONFIG_HOME/etimokart veya ~/.config/etimokart
-#  Eski sürümlerin ~/.etimokart klasöründeki ayar dosyası bir kez kopyalanır.
-# ----------------------------------------------------------------------
 def _veri_adaylari():
     home = os.path.expanduser("~")
     c = []
@@ -49,7 +35,6 @@ _VERI = None
 
 
 def veri_klasoru():
-    """Yazılabilir veri klasörünü döndürür (yoksa oluşturur). Hiçbiri olmazsa geçici klasör."""
     global _VERI
     if _VERI:
         return _VERI
@@ -81,8 +66,6 @@ def ayar_yolu():
 
 
 def hata_klasoru():
-    """hata.txt'nin yazılacağı klasör. Android'de, dosya yöneticisinden okunabilen
-    uygulama-harici klasör (Android/data/<paket>/files) tercih edilir; olmazsa veri klasörü."""
     if os.environ.get("ANDROID_PRIVATE"):
         try:
             from jnius import autoclass
@@ -118,7 +101,6 @@ class Client:
         self.token = token
         self._ctx = _ssl_context() if self.base.startswith("https") else None
 
-    # --- düşük seviye ---
     def request(self, method, path, body=None, timeout=10):
         data = json.dumps(body).encode("utf-8") if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method)
@@ -145,7 +127,6 @@ class Client:
     def post(self, path, body=None, **kw):
         return self.request("POST", path, body or {}, **kw)
 
-    # --- hesap ---
     def register(self, username, password):
         r = self.post("/api/register", {"username": username, "password": password})
         self.token = r["token"]
@@ -174,7 +155,6 @@ class Client:
         self.post("/api/delete_account", {"password": password})
         self.token = ""
 
-    # --- oyun ---
     def game_start(self, level, lives=True):
         return self.post("/api/game/start", {"level": level, "lives": bool(lives)})
 
@@ -190,7 +170,6 @@ class Client:
     def game_finish(self, game_id):
         return self.post("/api/game/finish", {"game_id": game_id})["summary"]
 
-    # --- liste / mağaza ---
     def leaderboard(self):
         return self.get("/api/leaderboard")
 
@@ -203,7 +182,6 @@ class Client:
     def shop_equip(self, item_id):
         return self.post("/api/shop/equip", {"item_id": item_id})
 
-    # --- Etimoyol, basarimlar, seriler, Etimozeka ---
     def pass_info(self):
         return self.get("/api/pass")
 
@@ -234,7 +212,6 @@ class Client:
     def zeka_status(self):
         return self.get("/api/etimozeka/durum")
 
-    # --- arkadaşlar ---
     def friends(self):
         return self.get("/api/friends")
 
@@ -250,7 +227,6 @@ class Client:
     def friend_remove(self, username):
         return self.post("/api/friends/remove", {"username": username})
 
-    # --- düello ---
     def duels(self):
         return self.get("/api/duels")
 
@@ -279,9 +255,6 @@ class Client:
         return self.post("/api/duel/guess", {"duel_id": duel_id, "guess": guess}, timeout=6)
 
 
-# ----------------------------------------------------------------------
-#  Küçük yerel ayar dosyası (oturum anahtarı, tema). Şifre ASLA saklanmaz.
-# ----------------------------------------------------------------------
 class Settings:
     def __init__(self, path):
         self.path = path
@@ -318,7 +291,6 @@ class Settings:
 
 
 def item_index(shop):
-    """/api/shop yanıtından {ürün_id: ürün} sözlüğü."""
     idx = {}
     for cat in (shop or {}).get("categories", []):
         for it in cat["items"]:
