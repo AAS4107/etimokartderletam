@@ -1,4 +1,3 @@
-"""Calistirma sirasinda girilen sunucu adresini api.py'ye yazar (bos ise dokunmaz)."""
 import os, re
 u = os.environ.get("API", "").strip()
 if u:

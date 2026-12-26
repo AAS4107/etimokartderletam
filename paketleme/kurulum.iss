@@ -1,6 +1,6 @@
-; Etimokart Windows kurulum sihirbazi (Inno Setup 6). Derleme: ISCC /DSurum=1.0 paketleme\kurulum.iss
+; Etimokart Windows kurulum sihirbazi (Inno Setup 6). Derleme: ISCC /DSurum=5.0 paketleme\kurulum.iss
 #ifndef Surum
-  #define Surum "1.0"
+  #define Surum "5.0"
 #endif
 
 [Setup]
@@ -28,7 +28,7 @@ Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "..\dist\Etimokart.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist_klasor\Etimokart\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Etimokart"; Filename: "{app}\Etimokart.exe"

@@ -1,12 +1,15 @@
 name: Etimokart derle ve imzala (tum sistemler)
 
 on:
+  push:
+    branches:
+      - etimokartrelease1.0
   workflow_dispatch:
     inputs:
       surum:
-        description: "Surum numarasi (ornek 1.0 veya 1.2.3)"
+        description: "Surum numarasi (ornek 5.0 veya 5.1.2)"
         required: true
-        default: "1.0"
+        default: "6.0"
       api_url:
         description: "Sunucu adresi (bos = api.py'deki varsayilan)"
         required: false
@@ -32,20 +35,44 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: write
+
 env:
-  SURUM: ${{ inputs.surum }}
-  API: ${{ inputs.api_url }}
+  SURUM: ${{ inputs.surum || '6.0' }}
+  API: ${{ inputs.api_url || '' }}
 
 jobs:
   hazirlik:
     runs-on: ubuntu-22.04
     steps:
+      - uses: actions/checkout@v4
       - name: Surum numarasini denetle
         run: |
           case "$SURUM" in
-            ""|*[!0-9.]*|.*|*.|*..*) echo "Gecersiz surum: '$SURUM' (ornek: 1.0)"; exit 1 ;;
+            ""|*[!0-9.]*|.*|*.|*..*) echo "Gecersiz surum: '$SURUM' (ornek: 5.0)"; exit 1 ;;
           esac
           echo "Surum: $SURUM"
+      - name: Gerekli dosyalar depoda var mi?
+        if: ${{ !inputs.anahtar_olustur }}
+        run: |
+          eksik=0
+          for f in api.py api_adres.py belgeler/GIZLILIK_VE_VERI.md belgeler/KURULUM_KILAVUZU.md belgeler/TEKNIK_OZET.md buildozer.spec core.py etimokart.py yol_tk.py bildirim.py hata_kaydi.py icon.png icon_bg.png icon_fg.png logo.ico logo.png main.py paketleme/entitlements.plist paketleme/etimokart.desktop paketleme/imzala.ps1 paketleme/kurulum.iss paketleme/linux_paketle.sh paketleme/mac_dmg.sh paketleme/paketle_fonksiyonlari.sh presplash.png; do
+            if [ ! -f "$f" ]; then echo "::error::EKSIK DOSYA: $f (depoya yukle)"; eksik=1; fi
+          done
+          if [ "$eksik" = "1" ]; then
+            echo "Yukaridaki dosyalar depoda yok. Zip'teki TUM dosya ve klasorleri (paketleme, belgeler dahil) yukle."
+            exit 1
+          fi
+          echo "Tum gerekli dosyalar var."
+      - name: Ara surum olustur (isler dosyalarini buraya yukler)
+        if: ${{ !inputs.anahtar_olustur }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "ara-${{ github.run_id }}" --cleanup-tag -y --repo "${{ github.repository }}" 2>/dev/null || true
+          gh release create "ara-${{ github.run_id }}" --prerelease --target "${{ github.sha }}" \
+            --title "Ara surum ${{ github.run_id }}" --notes "Derleme sirasinda gecici. Otomatik silinir." --repo "${{ github.repository }}"
 
   # ---------------------------------------------------------- ANAHTAR URETIMI (tek seferlik)
   anahtarlar:
@@ -108,7 +135,7 @@ jobs:
         with:
           name: ANAHTARLAR-GIZLI
           path: out/
-          retention-days: 3
+          retention-days: 1
 
   # ---------------------------------------------------------- WINDOWS
   windows-10-11:
@@ -127,10 +154,14 @@ jobs:
         run: |
           python api_adres.py
           python -m pip install --upgrade pip pyinstaller certifi pillow
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Etimokart --icon logo.ico --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python paketleme/surum_bilgisi.py "$SURUM" surum_bilgisi.txt
+          # tasinabilir tek dosya
+          python -m PyInstaller --noconfirm --clean --noupx --onefile --windowed --name Etimokart --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
+          # kurulum sihirbazi icin klasorlu surum (kendini acan tek dosya degil, antivirus uyarisi cok daha az)
+          python -m PyInstaller --noconfirm --clean --noupx --onedir --windowed --name Etimokart --distpath dist_klasor --workpath build_klasor --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
       - name: EXE imzala
         shell: pwsh
-        run: ./paketleme/imzala.ps1 -Dosyalar dist\Etimokart.exe
+        run: ./paketleme/imzala.ps1 -Dosyalar dist\Etimokart.exe,dist_klasor\Etimokart\Etimokart.exe
       - name: Tasinabilir kopya
         shell: bash
         run: |
@@ -145,8 +176,10 @@ jobs:
           & $iscc "/DSurum=$env:SURUM" paketleme\kurulum.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup hata verdi" }
           ./paketleme/imzala.ps1 -Dosyalar "cikti\Etimokart-Kurulum-$env:SURUM.exe"
-      - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-Windows-10-11, path: cikti/* }
+      - name: Sonuc dosyalarini ara surume yukle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
 
   windows-7-8:        # Python 3.8 = Windows 7/8'i destekleyen son surum
     needs: hazirlik
@@ -164,39 +197,65 @@ jobs:
         run: |
           python api_adres.py
           python -m pip install --upgrade pip "pyinstaller==5.13.2" certifi pillow
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Etimokart --icon logo.ico --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python paketleme/surum_bilgisi.py "$SURUM" surum_bilgisi.txt
+          python -m PyInstaller --noconfirm --clean --noupx --onefile --windowed --name Etimokart --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
           mkdir -p cikti
           cp dist/Etimokart.exe "cikti/Etimokart-$SURUM-Windows-7-8.exe"
       - name: EXE imzala
         shell: pwsh
         run: ./paketleme/imzala.ps1 -Dosyalar "cikti\Etimokart-$env:SURUM-Windows-7-8.exe"
-      - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-Windows-7-8, path: cikti/* }
+      - name: Sonuc dosyalarini ara surume yukle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
 
   # ---------------------------------------------------------- LINUX (deb + rpm)
   linux:
     needs: hazirlik
     if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 150
+    continue-on-error: ${{ matrix.deneysel }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: amd64, platform: linux/amd64 }
-          - { arch: arm64, platform: linux/arm64 }
-          - { arch: armhf, platform: linux/arm/v7 }
+          - { arch: amd64, platform: linux/amd64, deneysel: false }
+          - { arch: arm64, platform: linux/arm64, deneysel: true }
+          - { arch: armhf, platform: linux/arm/v7, deneysel: true }
     steps:
       - uses: actions/checkout@v4
       - run: python3 api_adres.py
       - uses: docker/setup-qemu-action@v3
         if: ${{ matrix.arch != 'amd64' }}
-      - name: Debian 11 konteynerinde derle ve paketle
+      - name: Ubuntu 22.04 konteynerinde derle ve paketle
         run: |
-          docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src debian:11 \
-            bash paketleme/linux_paketle.sh "${{ matrix.arch }}" "$SURUM"
-      - uses: actions/upload-artifact@v4
-        with: { name: "Etimokart-Linux-${{ matrix.arch }}", path: cikti/* }
+          set -o pipefail
+          # QEMU altinda libc-bin bazen cokuyor (exit 139); en fazla 4 kez dene
+          for deneme in 1 2 3 4; do
+            echo "== deneme $deneme"
+            if docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src ubuntu:22.04 \
+                 bash paketleme/linux_paketle.sh "${{ matrix.arch }}" "$SURUM" 2>&1 | tee -a build.log; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - name: Hata ozeti
+        if: failure()
+        run: |
+          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tam hata logunu ara surume yukle
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build.log "HATA-LOGU-linux-${{ matrix.arch }}.log"
+          gh release upload "ara-${{ github.run_id }}" "HATA-LOGU-linux-${{ matrix.arch }}.log" --repo "${{ github.repository }}" --clobber || true
+      - name: Sonuc dosyalarini ara surume yukle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
 
   # ---------------------------------------------------------- macOS (.dmg)
   macos-apple-silicon:
@@ -217,10 +276,12 @@ jobs:
       - run: |
           python api_adres.py
           python -m pip install --upgrade pip pyinstaller certifi pillow
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
           bash paketleme/mac_dmg.sh dist/Etimokart.app "cikti/Etimokart-$SURUM-macOS-AppleSilicon.dmg"
-      - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-macOS-AppleSilicon, path: cikti/* }
+      - name: Sonuc dosyalarini ara surume yukle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
 
   macos-intel:
     needs: hazirlik
@@ -241,10 +302,12 @@ jobs:
       - run: |
           python api_adres.py
           python -m pip install --upgrade pip pyinstaller certifi pillow
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --collect-data certifi etimokart.py
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
           bash paketleme/mac_dmg.sh dist/Etimokart.app "cikti/Etimokart-$SURUM-macOS-Intel.dmg"
-      - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-macOS-Intel, path: cikti/* }
+      - name: Sonuc dosyalarini ara surume yukle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
 
   # ---------------------------------------------------------- ANDROID
   android-apk:
@@ -302,8 +365,16 @@ jobs:
           fi
           ls -d build-tools/*/aidl
           test -x "$(ls -d build-tools/*/aidl | tail -n1)" || { echo "aidl kurulamadi"; exit 1; }
+      - name: Gradle icin Java 17 (Android Gradle eklentisi Java 17 ister)
+        run: |
+          J17="${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}"
+          test -x "$J17/bin/java" || { echo "::error::Java 17 bulunamadi: $J17"; exit 1; }
+          mkdir -p "$HOME/.gradle"
+          echo "org.gradle.java.home=$J17" >> "$HOME/.gradle/gradle.properties"
+          echo "Gradle Java 17 kullanacak: $J17"
       - name: APK derle (anahtar varsa imzali)
         run: |
+          set -o pipefail
           if [ -n "$KS_B64" ] && [ -n "$KS_ALIAS" ] && [ -n "$KS_PASS" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/android.keystore"
             export P4A_RELEASE_KEYSTORE="$RUNNER_TEMP/android.keystore"
@@ -311,19 +382,33 @@ jobs:
             export P4A_RELEASE_KEYSTORE_PASSWD="$KS_PASS"
             export P4A_RELEASE_KEYALIAS_PASSWD="${KEY_PASS:-$KS_PASS}"
             sed -i 's/^android.release_artifact = .*/android.release_artifact = apk/' buildozer.spec
-            buildozer -v android release
+            buildozer -v android release 2>&1 | tee build.log
           else
             echo "::warning::Android imza secret'lari yok: APK gecici (debug) anahtarla imzalaniyor; guncelleme olarak kurulamayabilir."
-            buildozer -v android debug
+            buildozer -v android debug 2>&1 | tee build.log
           fi
       - name: Kopyala ve imzayi goster
         run: |
           mkdir -p cikti
+          ls -la bin || true
           cp bin/*.apk "cikti/Etimokart-$SURUM-Android.apk"
           SDK="$HOME/.buildozer/android/platform/android-sdk"
           "$(ls -d $SDK/build-tools/*/apksigner | tail -n1)" verify --print-certs "cikti/Etimokart-$SURUM-Android.apk" || true
-      - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-Android-APK, path: cikti/* }
+      - name: Sonuc dosyalarini ara surume yukle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
+      - name: Hata ozeti
+        if: failure()
+        run: |
+          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tam hata logunu ara surume yukle
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build.log "HATA-LOGU-android-apk.log"
+          gh release upload "ara-${{ github.run_id }}" "HATA-LOGU-android-apk.log" --repo "${{ github.repository }}" --clobber || true
 
   android-aab:
     needs: hazirlik
@@ -392,12 +477,35 @@ jobs:
           else
             echo "::warning::Android imza secret'lari yok. AAB IMZASIZ uretilecek; Play Store kabul etmez."
           fi
-      - run: buildozer -v android release
+      - name: Gradle icin Java 17 (Android Gradle eklentisi Java 17 ister)
+        run: |
+          J17="${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}"
+          test -x "$J17/bin/java" || { echo "::error::Java 17 bulunamadi: $J17"; exit 1; }
+          mkdir -p "$HOME/.gradle"
+          echo "org.gradle.java.home=$J17" >> "$HOME/.gradle/gradle.properties"
+          echo "Gradle Java 17 kullanacak: $J17"
+      - name: AAB derle
+        run: |
+          set -o pipefail
+          buildozer -v android release 2>&1 | tee build.log
       - run: |
           mkdir -p cikti
           cp bin/*.aab "cikti/Etimokart-$SURUM-Android.aab"
-      - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-Android-AAB, path: cikti/* }
+      - name: Sonuc dosyalarini ara surume yukle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
+      - name: Hata ozeti
+        if: failure()
+        run: |
+          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tam hata logunu ara surume yukle
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build.log "HATA-LOGU-android-aab.log"
+          gh release upload "ara-${{ github.run_id }}" "HATA-LOGU-android-aab.log" --repo "${{ github.repository }}" --clobber || true
 
   # ---------------------------------------------------------- TOPLAMA + GPG IMZASI
   toplama:
@@ -410,38 +518,63 @@ jobs:
       GPG_PRIVATE_B64: ${{ secrets.GPG_PRIVATE_B64 }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: Etimokart-*
-          path: indirilen
-          merge-multiple: true
-      - name: Belgeler, SHA256 ozeti ve GPG imzalari
+      - name: Ara surumden dosyalari indir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p indirilen
+          gh release download "ara-${{ github.run_id }}" --dir indirilen --repo "${{ github.repository }}" --pattern '*' || true
+          rm -f indirilen/HATA-LOGU-*
+      - name: Belgeler, SHA256 ozeti ve GPG imzasi
         run: |
           mkdir -p tum
-          cp -v indirilen/* tum/ || { echo "Hicbir dosya uretilmedi."; exit 1; }
-          cp belgeler/*.md tum/
+          ls indirilen/ >/dev/null 2>&1 && cp -v indirilen/* tum/ || { echo "::error::Hicbir isten dosya cikmadi. Yukaridaki kirmizi (basarisiz) isleri duzelt."; exit 1; }
+          cp belgeler/*.md tum/ 2>/dev/null || echo "::warning::belgeler klasoru depoda yok, belgeler eklenmedi."
           cd tum
-          sha256sum $(ls | grep -v -E '\.md$') > SHA256SUMS.txt
           if [ -n "$GPG_PRIVATE_B64" ]; then
             export GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"
             echo "$GPG_PRIVATE_B64" | base64 -d | gpg --batch --import
             FPR=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')
             gpg --armor --export "$FPR" > etimokart-gpg-acik.asc
             echo "GPG parmak izi: $FPR" > GPG_PARMAK_IZI.txt
-            for f in $(ls | grep -v -E '\.asc$'); do
-              gpg --batch --yes --pinentry-mode loopback --passphrase '' --armor --detach-sign "$f"
-            done
-            echo "Tum dosyalar GPG ile imzalandi (.asc)."
+            # rpm paketlerinin icine imza gomulur (ayri .asc dosyasi olusmaz)
+            if ls ./*.rpm >/dev/null 2>&1; then
+              sudo apt-get install -y -qq rpm >/dev/null 2>&1 || true
+              for f in ./*.rpm; do
+                rpmsign --define "_gpg_name $FPR" --define "_gpg_sign_cmd_extra_args --pinentry-mode loopback --passphrase ''" --addsign "$f" \
+                  || echo "::warning::$f icine imza gomulemedi (SHA256SUMS imzasi yine gecerli)"
+              done
+            fi
           else
-            echo "::warning::GPG_PRIVATE_B64 secret'i yok: .asc imzalari uretilmedi."
+            echo "::warning::GPG_PRIVATE_B64 secret'i yok: SHA256SUMS imzasiz uretilecek."
           fi
+          # Tum dosyalarin ozeti tek dosyada; imza ayri dosya degil, bu dosyanin icinde (clearsign)
+          sha256sum $(ls | grep -v -E '\.(md|asc)$' | grep -v '^SHA256SUMS') > SHA256SUMS.ham
+          if [ -n "$GPG_PRIVATE_B64" ]; then
+            gpg --batch --yes --pinentry-mode loopback --passphrase '' --local-user "$FPR" --clearsign -o SHA256SUMS.txt SHA256SUMS.ham
+            echo "SHA256SUMS.txt GPG ile imzalandi (imza dosyanin icinde)."
+          else
+            cp SHA256SUMS.ham SHA256SUMS.txt
+          fi
+          rm -f SHA256SUMS.ham
           ls -la
-      - uses: actions/upload-artifact@v4
-        with: { name: Etimokart-TUM-DOSYALAR, path: tum/* }
+      - name: Tum dosyalari ara surume ekle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "ara-${{ github.run_id }}" tum/* --repo "${{ github.repository }}" --clobber
+      - name: Artifact olarak da yukle
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Etimokart-TUM-DOSYALAR
+          path: tum/*
+          retention-days: 5
       - name: GitHub Releases'te yayinla
         if: ${{ inputs.yayinla }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v$SURUM" tum/* --repo "${{ github.repository }}" \
+          gh release delete "v$SURUM" --cleanup-tag -y --repo "${{ github.repository }}" 2>/dev/null || true
+          gh release create "v$SURUM" tum/* --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "Etimokart $SURUM" --notes "Etimokart $SURUM - kurulum ve imza dogrulama icin KURULUM_KILAVUZU.md dosyasina bak."
+          gh release delete "ara-${{ github.run_id }}" --cleanup-tag -y --repo "${{ github.repository }}" || true

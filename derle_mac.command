@@ -19,7 +19,7 @@ if ! "$PY" -c "import tkinter" 2>/dev/null; then
   read -r -p "Kapatmak icin Enter..."; exit 1
 fi
 
-for f in etimokart.py api.py hata_kaydi.py logo.ico; do
+for f in etimokart.py api.py hata_kaydi.py bildirim.py logo.ico; do
   if [ ! -f "$f" ]; then
     echo "[HATA] $f bu klasorde yok. derle_mac.command ile ayni klasore koy."
     read -r -p "Kapatmak icin Enter..."; exit 1
@@ -38,7 +38,7 @@ python -m PyInstaller --noconfirm --clean --windowed --onedir \
   --name Etimokart --icon logo.ico \
   --osx-bundle-identifier com.etimokart.app \
   --add-data "logo.ico:." \
-  --hidden-import api --hidden-import hata_kaydi \
+  --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim \
   --collect-data certifi \
   etimokart.py
 if [ $? -ne 0 ]; then
