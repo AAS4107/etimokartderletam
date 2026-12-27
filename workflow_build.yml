@@ -261,7 +261,7 @@ jobs:
   macos-apple-silicon:
     needs: hazirlik
     if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
-    runs-on: macos-14
+    runs-on: macos-15
     env:
       MACOS_CERT_P12_B64: ${{ secrets.MACOS_CERT_P12_B64 }}
       MACOS_CERT_PASS: ${{ secrets.MACOS_CERT_PASS }}
