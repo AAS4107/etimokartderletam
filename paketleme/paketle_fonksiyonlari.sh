@@ -27,7 +27,7 @@ Section: games
 Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${SIZE}
-Depends: libc6, libx11-6, libxft2, libfontconfig1
+Depends: libc6 (>= 2.35), libx11-6, libxft2, libfontconfig1
 Maintainer: ${MAINT}
 Description: Etimokart - Turkce etimoloji oyunu
  Turkce kelimelerin kokenini tahmin ettiginiz cevrimici kelime oyunu.

@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Etimokart — Masaüstü sürümü (Tkinter). Windows, macOS ve Linux'ta çalışır.
-
-Bu sürüm YENİ SUNUCUYA bağlanır: kelimeler, cevaplar, puan ve altın sunucudadır;
-bu program yalnızca tahmini gönderir. Hesap, arkadaş, canlı kapışma, mağaza ve
-sıralama tablosu hepsi sunucudandır.
-
-ÇALIŞTIRMA
-  1) Python 3.8+ gerekir. Tkinter ile birlikte gelir.
-       Ubuntu/Debian:  sudo apt install python3-tk
-       Windows/macOS:  python.org'dan Python'u kurmak yeter.
-  2) Bu klasörde:   python3 etimokart.py        (Windows:  py etimokart.py)
-  Sunucu adresi:    api.py içindeki API_URL ya da  ETIMOKART_API=https://alanadin.com  ortam değişkeni.
-"""
 import os
 import sys
 import time
@@ -22,8 +8,10 @@ import threading
 import tkinter as tk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import api  # noqa: E402
-import hata_kaydi  # noqa: E402
+import api
+import bildirim
+import hata_kaydi
+from yol_tk import YolEkranlari
 
 LEVELS = (("kolay", "Kolay", "#27ae60", "99 kelime, 10 can"),
           ("orta", "Orta", "#e67e22", "107 kelime, 5 can"),
@@ -50,7 +38,7 @@ def mix(a, b, t):
     return "#%02x%02x%02x" % tuple(int(x[i] * (1 - t) + y[i] * t) for i in range(3))
 
 
-class App(tk.Tk):
+class App(YolEkranlari, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Etimokart")
@@ -76,11 +64,10 @@ class App(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         if self.client.token:
             self.screen_wait("Giriş yapılıyor…")
-            self.call(self.client.me, self._resume_ok, lambda e: self.screen_login(), keep=True)
+            self.call(self.client.me, self._resume_ok, self._resume_err, keep=True)
         else:
             self.screen_login()
 
-    # ------------------------------------------------------------ renkler
     def palette(self):
         tint = None
         if self.user and self.items:
@@ -93,9 +80,7 @@ class App(tk.Tk):
             return dict(bg="#f1f5f9", card="#ffffff", fg="#0f172a", sub="#475569", field="#e2e8f0")
         return dict(bg="#0f172a", card="#1e293b", fg="#f1f5f9", sub="#94a3b8", field="#0b1220")
 
-    # ------------------------------------------------------------ ağ / iş parçacığı
     def call(self, fn, ok=None, err=None, keep=False):
-        """fn'yi arka planda çalıştırır; sonuç ana iş parçacığında ok/err ile gelir."""
         sid = self._sid
 
         def work():
@@ -104,7 +89,7 @@ class App(tk.Tk):
             except api.ApiError as e:
                 self._q.put((sid, keep, False, e, ok, err))
                 return
-            except Exception as e:  # beklenmeyen
+            except Exception as e:
                 self._q.put((sid, keep, False, api.ApiError("Beklenmeyen hata: " + type(e).__name__), ok, err))
                 return
             self._q.put((sid, keep, True, res, ok, err))
@@ -115,7 +100,7 @@ class App(tk.Tk):
             while True:
                 sid, keep, good, payload, ok, err = self._q.get_nowait()
                 if sid != self._sid and not keep:
-                    continue          # ekran bu arada değişti
+                    continue
                 try:
                     if good:
                         if ok:
@@ -147,7 +132,6 @@ class App(tk.Tk):
         self.G = None
         self.screen_login("Oturumun süresi doldu, tekrar giriş yap.")
 
-    # ------------------------------------------------------------ küçük araçlar
     def clear(self):
         self._sid += 1
         for j in self._jobs:
@@ -162,6 +146,8 @@ class App(tk.Tk):
         self.body.configure(bg=self.pal["bg"])
         self.configure(bg=self.pal["bg"])
         self.unbind_all("<MouseWheel>")
+        if getattr(self, "_fab", None):
+            self._fab.place_forget()
 
     def label(self, parent, text, size=12, bold=False, color=None, **kw):
         return tk.Label(parent, text=text, font=(FONT, size, "bold" if bold else "normal"),
@@ -195,7 +181,6 @@ class App(tk.Tk):
         return c
 
     def scroll(self, parent):
-        """Kaydırılabilir alan; iç çerçeveyi döndürür."""
         cv = tk.Canvas(parent, bg=self.pal["bg"], highlightthickness=0)
         sb = tk.Scrollbar(parent, orient="vertical", command=cv.yview)
         inner = tk.Frame(cv, bg=self.pal["bg"])
@@ -255,7 +240,6 @@ class App(tk.Tk):
         except tk.TclError:
             pass
 
-    # ------------------------------------------------------------ giriş / kayıt
     def screen_wait(self, text):
         self.clear()
         c = self.center(360)
@@ -284,6 +268,7 @@ class App(tk.Tk):
         self.auth_msg.pack(pady=4)
         self.auth_btn = self.button(c, "Giriş Yap", self.submit_auth)
         self.auth_btn.pack(fill="x", pady=(4, 0))
+        self.button(c, "Şifremi unuttum (kurtarma koduyla)", self.sifre_kurtar, "#546e7a", size=10).pack(fill="x", pady=(6, 0))
         self.e_pass.bind("<Return>", lambda e: self.submit_auth())
         self.e_user.bind("<Return>", lambda e: self.e_pass.focus_set())
         last = self.prefs.get("username")
@@ -292,6 +277,49 @@ class App(tk.Tk):
             self.e_pass.focus_set()
         else:
             self.e_user.focus_set()
+
+    def kurtarma_kodu_goster(self, kod, baslik="Kurtarma kodun"):
+        pen = tk.Toplevel(self)
+        pen.title(baslik)
+        pen.transient(self)
+        pen.resizable(False, False)
+        tk.Label(pen, text="Şifreni unutursan hesabını bu kodla geri alırsın.\nKimseyle paylaşma; bir kâğıda yaz. Bu kod bir daha gösterilmez.",
+                 justify="center", padx=16, pady=10).pack()
+        e = tk.Entry(pen, justify="center", font=("Consolas", 16, "bold"), width=22)
+        e.insert(0, kod)
+        e.configure(state="readonly")
+        e.pack(padx=16, pady=6)
+
+        def kopyala():
+            self.clipboard_clear()
+            self.clipboard_append(kod)
+            kb.configure(text="Kopyalandı")
+        kb = tk.Button(pen, text="Kopyala", command=kopyala)
+        kb.pack(pady=4)
+        tk.Button(pen, text="Yazdım, devam", command=pen.destroy, bg="#27ae60", fg="white").pack(pady=(4, 12))
+        pen.grab_set()
+        self.wait_window(pen)
+
+    def sifre_kurtar(self):
+        from tkinter import simpledialog
+        ad = simpledialog.askstring("Şifremi unuttum", "Kullanıcı adın:", initialvalue=self.e_user.get().strip(), parent=self)
+        if not ad:
+            return
+        kod = simpledialog.askstring("Şifremi unuttum", "Kurtarma kodun (ABCD-EFGH-...):", parent=self)
+        if not kod:
+            return
+        yeni = simpledialog.askstring("Şifremi unuttum", "Yeni şifre (en az 6 karakter):", show="*", parent=self)
+        if not yeni or len(yeni) < 6:
+            self.auth_msg.configure(text="Yeni şifre en az 6 karakter olmalı.", fg="#ef4444")
+            return
+
+        def ok(res):
+            self.prefs.set(token=res["token"], username=res["user"]["username"])
+            if res.get("recovery_code"):
+                self.kurtarma_kodu_goster(res["recovery_code"], "Yeni kurtarma kodun")
+            self.enter(res["user"])
+        self.call(lambda: self.client.recover(ad.strip(), kod.strip(), yeni), ok,
+                  lambda e: self.auth_msg.configure(text=str(e), fg="#ef4444"))
 
     def _auth_tab(self, mode):
         self.auth_mode = mode
@@ -318,6 +346,8 @@ class App(tk.Tk):
         def ok(res):
             self.busy = False
             self.prefs.set(token=res["token"], username=res["user"]["username"])
+            if res.get("recovery_code") and self.auth_mode == "register":
+                self.kurtarma_kodu_goster(res["recovery_code"])
             self.enter(res["user"])
 
         def bad(e):
@@ -325,11 +355,24 @@ class App(tk.Tk):
             self.auth_msg.configure(text=str(e), fg="#ef4444")
         self.call(lambda: fn(name, pw), ok, bad)
 
+    def _resume_err(self, e):
+        if getattr(e, "code", "") == "network":
+            self.clear()
+            c = self.center(400)
+            self.label(c, "Sunucuya bağlanılamadı", 15, True).pack(pady=(4, 6))
+            self.label(c, "Hesabın kayıtlı, internet gelince devam edebilirsin.", 11, color=self.pal["sub"], wraplength=340).pack(pady=4)
+            self.button(c, "Tekrar dene", lambda: (self.screen_wait("Giriş yapılıyor…"),
+                        self.call(self.client.me, self._resume_ok, self._resume_err, keep=True)), "#0ea5e9").pack(pady=10)
+            self.button(c, "Başka hesapla gir", lambda: (self.prefs.set(token=""), setattr(self.client, "token", ""), self.screen_login()), "#546e7a", size=11).pack()
+        else:
+            self.screen_login()
+
     def _resume_ok(self, u):
         self.enter(u)
 
     def enter(self, u):
         self.user = u
+        self.bildirim_kontrol()
         self.screen_menu()
         self.call(self.client.shop, self._shop_ok, lambda e: None, keep=True)
 
@@ -350,10 +393,10 @@ class App(tk.Tk):
                 then()
         self.call(self.client.me, ok, lambda e: then() if then else None, keep=True)
 
-    # ------------------------------------------------------------ ana menü
     def screen_menu(self):
         self.clear()
         self._on_menu = True
+        self.fab()
         u = self.user
         head = tk.Frame(self.body, bg=self.pal["bg"])
         head.pack(fill="x", padx=20, pady=(16, 4))
@@ -369,15 +412,74 @@ class App(tk.Tk):
         pend = int(u.get("pending_friend_requests", 0)) + int(u.get("pending_duel_invites", 0))
         grid = tk.Frame(self.body, bg=self.pal["bg"])
         grid.pack(fill="both", expand=True, padx=20, pady=6)
-        entries = [("▶  Oyna", self.screen_levels, "#0ea5e9"),
-                   ("🏆  Sıralama Tablosu (İlk 100)", self.screen_board, "#16a085"),
-                   ("🛍  Mağaza", self.screen_shop, "#8e44ad"),
-                   ("👥  Arkadaşlar & Kapışma" + ("  (%d)" % pend if pend else ""), self.screen_friends, "#d35400"),
-                   ("👤  Hesabım", self.screen_profile, "#2980b9"),
-                   ("◐  Koyu / Açık Görünüm", self.toggle_theme, "#546e7a"),
+        entries = [("Oyna", self.screen_levels, "#0ea5e9"),
+                   ("Etimoyol, başarımlar ve seriler", self.screen_yol, "#e67e22"),
+                   ("Etimozeka (kökeni sor)", self.screen_zeka, "#16a085"),
+                   ("Sıralama tablosu (ilk 100)", self.screen_board, "#2c7a7b"),
+                   ("Mağaza", self.screen_shop, "#8e44ad"),
+                   ("Arkadaşlar ve kapışma" + ("  (%d)" % pend if pend else ""), self.screen_friends, "#d35400"),
+                   ("Hesabım", self.screen_profile, "#2980b9"),
+                   ("Bildirim: " + ("Açık" if bildirim.acik_mi(self.prefs) else "Kapalı"), self.bildirim_degistir, "#546e7a"),
+                   ("Koyu / açık görünüm", self.toggle_theme, "#546e7a"),
                    ("Çıkış Yap", self.logout, "#7f8c8d")]
         for text, cmd, color in entries:
             self.button(grid, text, cmd, color, size=13).pack(fill="x", pady=5)
+
+    def fab(self, goster=True):
+        b = getattr(self, "_fab", None)
+        if b is None:
+            b = self.button(self, "Etimozeka", self.screen_zeka, "#0ea5e9", size=11)
+            self._fab = b
+        if goster and self.user:
+            b.configure(bg="#0ea5e9")
+            b.place(relx=1.0, rely=1.0, x=-18, y=-18, anchor="se")
+            b.lift()
+        else:
+            b.place_forget()
+
+    def bildirim_degistir(self):
+        if bildirim.acik_mi(self.prefs):
+            bildirim.kapat(self.prefs)
+        else:
+            bildirim.ac(self.prefs)
+            self.bildirim_kontrol()
+        self.screen_menu()
+
+    def bildirim_kontrol(self):
+        if getattr(self, "_bildirim_dongu", False) is False:
+            self._bildirim_dongu = True
+            self.after(30000, self._bildirim_tekrar)
+        if not getattr(self, "user", None) or not bildirim.acik_mi(self.prefs) or getattr(self, "_bildirim_calisiyor", False):
+            return
+        self._bildirim_calisiyor = True
+
+        def bitti(*_):
+            self._bildirim_calisiyor = False
+
+        def goster(liste):
+            bitti()
+            for baslik, metin, _ in liste:
+                if not bildirim.sistem_bildirimi(baslik, metin):
+                    self.bildirim_kutusu(baslik, metin)
+        self.call(lambda: bildirim.kontrol(self.prefs, self.client), goster, bitti, keep=True)
+
+    def _bildirim_tekrar(self):
+        self.bildirim_kontrol()
+        self.after(30000, self._bildirim_tekrar)
+
+    def bildirim_kutusu(self, baslik, metin):
+        pen = tk.Toplevel(self)
+        pen.overrideredirect(True)
+        pen.attributes("-topmost", True)
+        kutu = tk.Frame(pen, bg="#1e293b", padx=16, pady=12, highlightbackground="#f59e0b", highlightthickness=2)
+        kutu.pack()
+        tk.Label(kutu, text=baslik, bg="#1e293b", fg="#fbbf24", font=(FONT, 12, "bold")).pack(anchor="w")
+        tk.Label(kutu, text=metin, bg="#1e293b", fg="white", font=(FONT, 11), wraplength=320, justify="left").pack(anchor="w")
+        pen.update_idletasks()
+        pen.geometry("+%d+%d" % (self.winfo_screenwidth() - pen.winfo_width() - 24, self.winfo_screenheight() - pen.winfo_height() - 72))
+        pen.bind("<Button-1>", lambda e: pen.destroy())
+        kutu.bind("<Button-1>", lambda e: pen.destroy())
+        pen.after(9000, pen.destroy)
 
     def toggle_theme(self):
         self.prefs.set(dark_mode=not (self.prefs.get("dark_mode") is not False))
@@ -393,11 +495,11 @@ class App(tk.Tk):
             self.screen_login()
         self.call(self.client.logout, done, done, keep=True)
 
-    # ------------------------------------------------------------ hesabım
     def screen_profile(self):
         self.clear()
         self._on_menu = False
-        self.topbar("👤 Hesabım", self.screen_menu)
+        self.fab()
+        self.topbar("Hesabım", self.screen_menu)
         c = self.card()
         c.pack(fill="x", padx=20, pady=6)
         u = self.user
@@ -430,7 +532,6 @@ class App(tk.Tk):
             self.call(lambda: self.client.delete_account(pw), ok, lambda e: self.notice("Hata", str(e)), keep=True)
         self.confirm("Hesabı sil", "Hesabın ve tüm verilerin kalıcı olarak silinecek. Emin misin?", go, "Sil")
 
-    # ------------------------------------------------------------ oyun
     def screen_levels(self):
         self.clear()
         self._on_menu = False
@@ -446,7 +547,7 @@ class App(tk.Tk):
         f = tk.Frame(self.body, bg=self.pal["bg"])
         f.pack(fill="both", expand=True, padx=40, pady=10)
         self.label(f, "Can sistemi açık olsun mu?", 15, True).pack(pady=10)
-        self.button(f, "❤  Canlı oyna", lambda: self.start_game(level, True), "#c0392b", size=14).pack(fill="x", pady=8)
+        self.button(f, "Canlı oyna", lambda: self.start_game(level, True), "#c0392b", size=14).pack(fill="x", pady=8)
         self.button(f, "∞  Sınırsız oyna", lambda: self.start_game(level, False), "#2980b9", size=14).pack(fill="x", pady=8)
 
     def start_game(self, level, lives):
@@ -504,8 +605,8 @@ class App(tk.Tk):
         self.g_level.configure(text=LEVEL_NAME.get(g["level"], g["level"]).upper())
         self.g_id.configure(text="No: #%s   ·   Kalan kelime: %s" % (w["id"], w.get("remaining", "")))
         self.g_word.configure(text="  ➔  ".join(w["shown"]) + "  ➔  ?")
-        life = ("❤ Can: %s" % g["lives"]) if g["lives_on"] else "∞ Sınırsız"
-        self.g_info.configure(text="%s   ·   ⭐ %s" % (life, g["score"]))
+        life = ("Can: %s" % g["lives"]) if g["lives_on"] else "∞ Sınırsız"
+        self.g_info.configure(text="%s   ·   Puan: %s" % (life, g["score"]))
         self.g_hint.configure(bg="#f39c12" if w.get("can_hint") else "#6b7280")
 
     def flash(self, text, good):
@@ -554,7 +655,7 @@ class App(tk.Tk):
         def bad(e):
             self.busy = False
             if e.code == "too_fast":
-                self.flash("Biraz yavaş! Önce kelimeyi oku 🙂", False)
+                self.flash("Biraz yavaş! Önce kelimeyi oku", False)
             else:
                 self.notice("Hata", str(e))
         self.call(lambda: self.client.game_guess(gid, text), ok, bad)
@@ -628,7 +729,7 @@ class App(tk.Tk):
         self.clear()
         self._on_menu = False
         c = self.center(520)
-        self.label(c, "🏁 Oyun Bitti", 22, True).pack()
+        self.label(c, "Oyun Bitti", 22, True).pack()
         reasons = {"finished": "Tüm kelimeleri bitirdin!", "gameover": "Canların bitti.", "quit": "Oyundan çıktın.",
                    "idle": "Oyun uzun süre hareketsiz kaldığı için bitirildi."}
         self.label(c, reasons.get(s.get("reason"), ""), 12, color=self.pal["sub"]).pack(pady=(2, 12))
@@ -643,9 +744,9 @@ class App(tk.Tk):
             self.label(cell, str(v), 16, True).pack()
         extra = []
         if s.get("record"):
-            extra.append("🎉 Yeni en yüksek puanın!")
+            extra.append("Yeni en yüksek puanın!")
         if s.get("rank_up"):
-            extra.append("⬆ Yeni ünvan: %s" % s["rank_up"])
+            extra.append("Yeni ünvan: %s" % s["rank_up"])
         if s.get("capped"):
             extra.append("Günlük puan sınırına ulaştın.")
         if s.get("note"):
@@ -657,11 +758,11 @@ class App(tk.Tk):
         self.button(row, "Tekrar Oyna", self.screen_levels, "#0ea5e9").pack(side="left", padx=6)
         self.button(row, "Ana Menü", lambda: self.refresh_me(self.screen_menu), "#546e7a").pack(side="left", padx=6)
 
-    # ------------------------------------------------------------ sıralama tablosu
     def screen_board(self):
         self.clear()
         self._on_menu = False
-        self.topbar("🏆 Sıralama Tablosu (İlk 100)", self.screen_menu)
+        self.fab()
+        self.topbar("Sıralama Tablosu (İlk 100)", self.screen_menu)
         holder = tk.Frame(self.body, bg=self.pal["bg"])
         holder.pack(fill="both", expand=True, padx=18, pady=6)
         inner = self.scroll(holder)
@@ -682,11 +783,11 @@ class App(tk.Tk):
                 self.label(inner, "Henüz kimse yok. İlk sen ol!", 12).pack(pady=20)
         self.call(self.client.leaderboard, ok, lambda e: msg.configure(text=str(e), fg="#ef4444"))
 
-    # ------------------------------------------------------------ mağaza
     def screen_shop(self):
         self.clear()
         self._on_menu = False
-        bar = self.topbar("🛍 Mağaza", self.screen_menu)
+        self.fab()
+        bar = self.topbar("Mağaza", self.screen_menu)
         self.shop_gold = self.label(bar, "", 13, True, "#f1c40f")
         self.shop_gold.pack(side="right")
         holder = tk.Frame(self.body, bg=self.pal["bg"])
@@ -699,7 +800,7 @@ class App(tk.Tk):
     def _shop_draw(self, s):
         self.shop = s
         self.items = api.item_index(s)
-        self.shop_gold.configure(text="🪙 %s" % s["gold"])
+        self.shop_gold.configure(text="%s" % s["gold"])
         for w in self.shop_inner.winfo_children():
             w.destroy()
         self.shop_msg = self.label(self.shop_inner, "", 11, True, "#10b981")
@@ -718,13 +819,12 @@ class App(tk.Tk):
                 txt = tk.Frame(row, bg=row.cget("bg"))
                 txt.pack(side="left", fill="x", expand=True)
                 self.label(txt, it["name"], 12, True, anchor="w").pack(anchor="w")
-                self.label(txt, it.get("desc", ""), 10, color=self.pal["sub"], anchor="w").pack(anchor="w")
                 if it["active"]:
                     self.label(row, "✓ Kullanımda", 11, True, "#10b981").pack(side="right")
                 elif it["owned"]:
                     self.button(row, "Kullan", lambda i=it["id"]: self.shop_act(self.client.shop_equip, i), "#2980b9", size=10).pack(side="right")
                 else:
-                    self.button(row, "%s 🪙 Al" % it["price"], lambda i=it["id"]: self.shop_act(self.client.shop_buy, i), "#d35400", size=10).pack(side="right")
+                    self.button(row, "%s Al" % it["price"], lambda i=it["id"]: self.shop_act(self.client.shop_buy, i), "#d35400", size=10).pack(side="right")
 
     def shop_act(self, fn, item_id):
         if self.busy:
@@ -743,11 +843,10 @@ class App(tk.Tk):
             self.shop_msg.configure(text=str(e), fg="#ef4444")
         self.call(lambda: fn(item_id), ok, bad)
 
-    # ------------------------------------------------------------ arkadaşlar & kapışma
     def screen_friends(self):
         self.clear()
         self._on_menu = False
-        self.topbar("👥 Arkadaşlar & Kapışma", self.screen_menu)
+        self.topbar("Arkadaşlar & Kapışma", self.screen_menu)
         top = tk.Frame(self.body, bg=self.pal["bg"])
         top.pack(fill="x", padx=20)
         self.fr_entry = self.entry(top, width=22)
@@ -810,25 +909,36 @@ class App(tk.Tk):
                 self.label(t, sub, 10, color=self.pal["sub"], anchor="w").pack(anchor="w")
             for text_, color, cmd in reversed(buttons):
                 self.button(r, text_, cmd, color, size=10).pack(side="right", padx=3)
+        if d.get("active") and getattr(self, "fr_random", False):
+            self.fr_random = False
+            return self.screen_duel(d["active"])
+        if not d.get("searching"):
+            self.fr_random = False
+        if not d.get("active"):
+            head("Rastgele rakip")
+            if d.get("searching"):
+                row("Rakip aranıyor...", LEVEL_NAME.get(d["searching"]["level"], ""), [("Bırak", "#7f8c8d", self.random_cancel)])
+            else:
+                row("Rastgele biriyle kapış", "Seçili seviyede bekleyen bir oyuncuyla eşleşirsin", [("Rakip bul", "#e84393", self.random_duel)])
         if d.get("active"):
-            head("⚔ Devam eden kapışma")
+            head("Devam eden kapışma")
             row("Kapışmaya dön", "", [("Dön", "#8e44ad", lambda i=d["active"]: self.screen_duel(i))])
         if d.get("incoming"):
-            head("⚔ Kapışma davetleri")
+            head("Kapışma davetleri")
             for i in d["incoming"]:
                 row(i["from"], LEVEL_NAME.get(i["level"], i["level"]), [
                     ("Kabul", "#27ae60", lambda x=i["id"]: self.duel_accept(x)),
                     ("Reddet", "#7f8c8d", lambda x=i["id"]: self.duel_decline(x))], mix(self.pal["card"], "#f1c40f", 0.2))
         if f.get("incoming"):
-            head("📩 Arkadaşlık istekleri")
+            head("Arkadaşlık istekleri")
             for e in f["incoming"]:
                 row(e["username"], "%s · %s puan" % (e.get("title", ""), e["total_score"]), [
                     ("Kabul", "#27ae60", lambda n=e["username"]: self.fr_act(self.client.friend_accept, n)),
                     ("Reddet", "#7f8c8d", lambda n=e["username"]: self.fr_act(self.client.friend_decline, n))])
-        head("👥 Arkadaşlarım (%d)" % len(f.get("friends", [])))
+        head("Arkadaşlarım (%d)" % len(f.get("friends", [])))
         for e in f.get("friends", []):
-            row(("🟢 " if e.get("online") else "⚪ ") + e["username"], "%s · %s puan" % (e.get("title", ""), e["total_score"]), [
-                ("⚔ Kapışma", "#8e44ad", lambda n=e["username"]: self.duel_invite(n)),
+            row(("● " if e.get("online") else "○ ") + e["username"], "%s · %s puan" % (e.get("title", ""), e["total_score"]), [
+                ("Kapışma", "#8e44ad", lambda n=e["username"]: self.duel_invite(n)),
                 ("Sil", "#c0392b", lambda n=e["username"]: self.confirm("Arkadaşı sil", "%s arkadaşlıktan çıkarılsın mı?" % n,
                                                                        lambda: self.fr_act(self.client.friend_remove, n)))])
         if not f.get("friends"):
@@ -838,7 +948,7 @@ class App(tk.Tk):
             for e in f["outgoing"]:
                 self.label(self.fr_inner, e["username"], 11, color=self.pal["sub"]).pack(anchor="w")
         if d.get("history"):
-            head("📜 Son kapışmalar")
+            head("Son kapışmalar")
             names = {"win": "Galibiyet", "lose": "Yenilgi", "draw": "Beraberlik"}
             for h in d["history"][:8]:
                 self.label(self.fr_inner, "%s · %s-%s · %s" % (h["opponent"], h["my_score"], h["opp_score"], names.get(h["result"], h["result"])),
@@ -849,6 +959,21 @@ class App(tk.Tk):
         self.call(lambda: self.client.duel_invite(name, lvl), lambda r: self.screen_duel(r["duel_id"]),
                   lambda e: self.fr_say(str(e), False))
 
+    def random_duel(self):
+        lvl = self.fr_level.get()
+
+        def ok(r):
+            if r.get("matched"):
+                self.screen_duel(r["duel_id"])
+            else:
+                self.fr_random = True
+                self.fr_say(r.get("message", "Rakip aranıyor..."), True)
+        self.call(lambda: self.client.duel_random(lvl), ok, lambda e: self.fr_say(str(e), False))
+
+    def random_cancel(self):
+        self.fr_random = False
+        self.call(lambda: self.client.duel_random_cancel(), lambda r: self.fr_load(), lambda e: self.fr_say(str(e), False))
+
     def duel_accept(self, did):
         self.call(lambda: self.client.duel_accept(did), lambda r: self.screen_duel(r["duel_id"]),
                   lambda e: (self.fr_say(str(e), False), self.fr_load()))
@@ -856,7 +981,6 @@ class App(tk.Tk):
     def duel_decline(self, did):
         self.call(lambda: self.client.duel_decline(did), lambda r: self.fr_load(), lambda e: self.fr_say(str(e), False))
 
-    # ------------------------------------------------------------ canlı kapışma
     def screen_duel(self, did):
         self.clear()
         self._on_menu = False
@@ -950,11 +1074,11 @@ class App(tk.Tk):
                 self.d_entry.focus_set()
         elif ph == "between":
             last = v.get("last") or {}
-            who = {"me": "✅ Sen bildin: ", "opp": "❌ Rakip bildi: "}.get(last.get("winner"), "⌛ Kimse bilemedi: ")
+            who = {"me": "Sen bildin: ", "opp": "Rakip bildi: "}.get(last.get("winner"), "Kimse bilemedi: ")
             self.d_info.configure(text=sub)
             self.d_word.configure(text=who + str(last.get("answer", "")))
         elif ph == "finished":
-            names = {"win": "🏆 Kazandın!", "lose": "Kaybettin", "draw": "🤝 Berabere"}
+            names = {"win": "Kazandın!", "lose": "Kaybettin", "draw": "Berabere"}
             self.d_info.configure(text="%s – %s%s" % (v["my_score"], v["opp_score"], ("   ·   +%s altın" % v["gold"]) if v.get("gold") else ""))
             self.d_word.configure(text=names.get(v.get("result"), "Kapışma bitti"))
             self.d_timer.configure(text="")
@@ -972,7 +1096,7 @@ class App(tk.Tk):
 
         def ok(r):
             if r.get("result") == "wrong":
-                self.d_info.configure(text="❌ Yanlış, kısa süre kilitlisin")
+                self.d_info.configure(text="Yanlış, kısa süre kilitlisin")
         self.call(lambda: self.client.duel_guess(did, text), ok, lambda e: self.d_info.configure(text=str(e)))
 
     def duel_leave(self):
@@ -997,7 +1121,7 @@ def main():
     hata_kaydi.kur(lambda m: messagebox.showerror("Etimokart - Hata", m))
     app = App()
 
-    def _tk_hata(tip, deger, tb):         # düğme/olay içindeki hatalar da kaydedilir ve gösterilir
+    def _tk_hata(tip, deger, tb):
         import traceback
         metin = "".join(traceback.format_exception(tip, deger, tb))
         hata_kaydi.yaz("Arayüz hatası", metin)

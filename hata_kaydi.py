@@ -1,6 +1,3 @@
-"""Etimokart istemcisi: hata olursa ayrıntısını OTOMATİK bir dosyaya yazar ve ekranda gösterir.
-Dosya: Windows %APPDATA%\\etimokart\\hata.txt · macOS ~/Library/Application Support/Etimokart/hata.txt · Linux ~/.config/etimokart/hata.txt
-Bir sorun olursa bu dosyanın içeriğini kopyalayıp gönder."""
 import os, sys, tempfile, threading, time, traceback
 
 
@@ -44,7 +41,6 @@ def son_satir(metin):
 
 
 def kur(goster=None):
-    """goster(mesaj): hatayı ekranda göstermek için isteğe bağlı fonksiyon."""
     def kanca(tip, deger, tb):
         metin = "".join(traceback.format_exception(tip, deger, tb))
         yaz("Yakalanmamış hata", metin)

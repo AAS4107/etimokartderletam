@@ -19,7 +19,7 @@ if not defined PY (
 )
 
 rem --- Gerekli dosyalar var mi ---
-for %%F in (etimokart.py api.py hata_kaydi.py logo.ico) do (
+for %%F in (etimokart.py api.py hata_kaydi.py bildirim.py logo.ico) do (
   if not exist "%%F" (
     echo [HATA] %%F bu klasorde yok. derle.bat ile ayni klasore koy.
     pause
@@ -40,7 +40,7 @@ echo [2/3] EXE derleniyor (1-3 dakika surebilir)...
 %PY% -m PyInstaller --noconfirm --clean --onefile --windowed ^
   --name Etimokart --icon logo.ico ^
   --add-data "logo.ico;." ^
-  --hidden-import api --hidden-import hata_kaydi ^
+  --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim ^
   --collect-data certifi ^
   etimokart.py
 if errorlevel 1 (
