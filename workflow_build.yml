@@ -510,7 +510,7 @@ jobs:
   # ---------------------------------------------------------- TOPLAMA + GPG IMZASI
   toplama:
     needs: [hazirlik, windows-10-11, windows-7-8, linux, macos-apple-silicon, macos-intel, android-apk, android-aab]
-    if: ${{ !cancelled() && needs.hazirlik.result == 'success' && !inputs.anahtar_olustur }}
+    if: ${{ !cancelled() && needs.hazirlik.result == 'success' && !inputs.anahtar_olustur && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
