@@ -261,7 +261,7 @@ jobs:
   macos-apple-silicon:
     needs: hazirlik
     if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
-    runs-on: macos-latest
+    runs-on: macos-14
     env:
       MACOS_CERT_P12_B64: ${{ secrets.MACOS_CERT_P12_B64 }}
       MACOS_CERT_PASS: ${{ secrets.MACOS_CERT_PASS }}
@@ -510,7 +510,7 @@ jobs:
   # ---------------------------------------------------------- TOPLAMA + GPG IMZASI
   toplama:
     needs: [hazirlik, windows-10-11, windows-7-8, linux, macos-apple-silicon, macos-intel, android-apk, android-aab]
-    if: ${{ !cancelled() && needs.hazirlik.result == 'success' && !inputs.anahtar_olustur && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    if: ${{ !cancelled() && needs.hazirlik.result == 'success' && !inputs.anahtar_olustur && (needs.windows-10-11.result == 'success' || needs.windows-10-11.result == 'skipped') && (needs.windows-7-8.result == 'success' || needs.windows-7-8.result == 'skipped') && (needs.linux.result == 'success' || needs.linux.result == 'skipped') && (needs.macos-apple-silicon.result == 'success' || needs.macos-apple-silicon.result == 'skipped') && (needs.macos-intel.result == 'success' || needs.macos-intel.result == 'skipped') && (needs.android-apk.result == 'success' || needs.android-apk.result == 'skipped') && (needs.android-aab.result == 'success' || needs.android-aab.result == 'skipped') }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
