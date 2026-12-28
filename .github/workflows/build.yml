@@ -160,7 +160,7 @@ jobs:
           if ($LASTEXITCODE) { throw "rc" }
           $adres = if ($env:API) { $env:API } else { "https://api.etimokart.com.tr" }
           Set-Content -Encoding ascii adres_uretilen.h ('#define ADRES "' + $adres + '"')
-          cl /nologo /O1 /MT /EHsc /std:c++17 /W3 /utf-8 /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0601 /FIadres_uretilen.h masaustu\etimokart.cpp surum.res /Fe:dist_klasor\Etimokart\Etimokart.exe /link /SUBSYSTEM:WINDOWS,6.01 user32.lib shell32.lib
+          cl /nologo /O1 /MT /EHsc /std:c++17 /W3 /utf-8 /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0601 /I. /FIadres_uretilen.h masaustu\etimokart.cpp surum.res /Fe:dist_klasor\Etimokart\Etimokart.exe /link /SUBSYSTEM:WINDOWS,6.01 user32.lib shell32.lib
           if ($LASTEXITCODE) { throw "cl" }
           $p = Start-Process dist_klasor\Etimokart\Etimokart.exe -ArgumentList '--dene' -Wait -PassThru
           if ($p.ExitCode) { throw "exe calismadi" }
