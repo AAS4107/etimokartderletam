@@ -81,8 +81,8 @@ public class Ana extends Activity {
             if (!"GET".equals(r.getMethod()) || !bizim(u) || yol == null || yol.startsWith("/api/") || yol.contains("..")) {
                 return null;
             }
-            String ad = yol.equals("/stil.css") || yol.startsWith("/yazi/") ? yol.substring(1) : "index.html";
-            String tur = ad.endsWith(".css") ? "text/css" : ad.endsWith(".woff2") ? "font/woff2" : "text/html";
+            String ad = yol.equals("/stil.css") || yol.startsWith("/yazi/") || yol.startsWith("/kozmetik/") ? yol.substring(1) : "index.html";
+            String tur = ad.endsWith(".css") ? "text/css" : ad.endsWith(".woff2") ? "font/woff2" : ad.endsWith(".png") ? "image/png" : "text/html";
             try {
                 return new WebResourceResponse(tur, "utf-8", getAssets().open("site/" + ad));
             } catch (IOException e) {
