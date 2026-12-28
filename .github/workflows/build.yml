@@ -57,7 +57,7 @@ jobs:
         if: ${{ !inputs.anahtar_olustur }}
         run: |
           eksik=0
-          for f in api.py api_adres.py belgeler/GIZLILIK_VE_VERI.md belgeler/KURULUM_KILAVUZU.md belgeler/TEKNIK_OZET.md buildozer.spec core.py etimokart.py yol_tk.py bildirim.py hata_kaydi.py icon.png icon_bg.png icon_fg.png logo.ico logo.png main.py paketleme/entitlements.plist paketleme/etimokart.desktop paketleme/imzala.ps1 paketleme/kurulum.iss paketleme/linux_paketle.sh paketleme/mac_dmg.sh paketleme/paketle_fonksiyonlari.sh presplash.png; do
+          for f in masaustu/etimokart.cpp masaustu/surum.rc masaustu/Info.plist masaustu/simge512.png android/settings.gradle android/app/build.gradle android/app/src/main/AndroidManifest.xml android/app/src/main/assets/site/index.html logo.ico paketleme/imzala.ps1 paketleme/kurulum.iss paketleme/linux_paketle.sh paketleme/mac_dmg.sh paketleme/paketle_fonksiyonlari.sh belgeler/GIZLILIK_VE_VERI.md belgeler/KURULUM_KILAVUZU.md belgeler/TEKNIK_OZET.md; do
             if [ ! -f "$f" ]; then echo "::error::EKSIK DOSYA: $f (depoya yukle)"; eksik=1; fi
           done
           if [ "$eksik" = "1" ]; then
@@ -138,37 +138,35 @@ jobs:
           retention-days: 1
 
   # ---------------------------------------------------------- WINDOWS
-  windows-10-11:
+  windows:
     needs: hazirlik
     if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
     runs-on: windows-latest
+    timeout-minutes: 30
     env:
       WINDOWS_PFX_B64: ${{ secrets.WINDOWS_PFX_B64 }}
       WINDOWS_PFX_PASS: ${{ secrets.WINDOWS_PFX_PASS }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - name: EXE derle
-        shell: bash
-        run: |
-          python api_adres.py
-          python -m pip install --upgrade pip pyinstaller certifi pillow
-          python paketleme/surum_bilgisi.py "$SURUM" surum_bilgisi.txt
-          # tasinabilir tek dosya
-          python -m PyInstaller --noconfirm --clean --noupx --onefile --windowed --name Etimokart --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
-          # kurulum sihirbazi icin klasorlu surum (kendini acan tek dosya degil, antivirus uyarisi cok daha az)
-          python -m PyInstaller --noconfirm --clean --noupx --onedir --windowed --name Etimokart --distpath dist_klasor --workpath build_klasor --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
-      - name: EXE imzala
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x86 }
+      - name: EXE derle (32 bit, Windows 7 ve sonrasi)
         shell: pwsh
-        run: ./paketleme/imzala.ps1 -Dosyalar dist\Etimokart.exe,dist_klasor\Etimokart\Etimokart.exe
-      - name: Tasinabilir kopya
-        shell: bash
         run: |
-          mkdir -p cikti
-          cp dist/Etimokart.exe "cikti/Etimokart-$SURUM-Windows-10-11-Tasinabilir.exe"
+          New-Item -ItemType Directory -Force dist_klasor\Etimokart, cikti | Out-Null
+          $sayi = (("$env:SURUM" -split '\.') + @('0','0','0','0'))[0..3] -join ','
+          (Get-Content masaustu\surum.rc -Raw) -replace 'SURUM_SAYI', $sayi | Set-Content masaustu\surum_uretilen.rc
+          rc /nologo /fo surum.res masaustu\surum_uretilen.rc
+          if ($LASTEXITCODE) { throw "rc" }
+          $adres = if ($env:API) { $env:API } else { "https://api.etimokart.com.tr" }
+          cl /nologo /O1 /MT /EHsc /std:c++17 /W3 /utf-8 /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0601 "/DADRES=\`"$adres\`"" masaustu\etimokart.cpp surum.res /Fe:dist_klasor\Etimokart\Etimokart.exe /link /SUBSYSTEM:WINDOWS,6.01 user32.lib shell32.lib
+          if ($LASTEXITCODE) { throw "cl" }
+          $p = Start-Process dist_klasor\Etimokart\Etimokart.exe -ArgumentList '--dene' -Wait -PassThru
+          if ($p.ExitCode) { throw "exe calismadi" }
+          ./paketleme/imzala.ps1 -Dosyalar dist_klasor\Etimokart\Etimokart.exe
+          Copy-Item dist_klasor\Etimokart\Etimokart.exe "cikti\Etimokart-$env:SURUM-Windows-10-11-Tasinabilir.exe"
+          Copy-Item dist_klasor\Etimokart\Etimokart.exe "cikti\Etimokart-$env:SURUM-Windows-7-8.exe"
       - name: Kurulum sihirbazi (Inno Setup)
-        continue-on-error: true
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
@@ -177,34 +175,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup hata verdi" }
           ./paketleme/imzala.ps1 -Dosyalar "cikti\Etimokart-Kurulum-$env:SURUM.exe"
       - name: Sonuc dosyalarini ara surume yukle
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
-
-  windows-7-8:        # Python 3.8 = Windows 7/8'i destekleyen son surum
-    needs: hazirlik
-    if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
-    runs-on: windows-latest
-    env:
-      WINDOWS_PFX_B64: ${{ secrets.WINDOWS_PFX_B64 }}
-      WINDOWS_PFX_PASS: ${{ secrets.WINDOWS_PFX_PASS }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.8" }
-      - name: EXE derle
         shell: bash
-        run: |
-          python api_adres.py
-          python -m pip install --upgrade pip "pyinstaller==5.13.2" certifi pillow
-          python paketleme/surum_bilgisi.py "$SURUM" surum_bilgisi.txt
-          python -m PyInstaller --noconfirm --clean --noupx --onefile --windowed --name Etimokart --icon logo.ico --version-file surum_bilgisi.txt --add-data "logo.ico;." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
-          mkdir -p cikti
-          cp dist/Etimokart.exe "cikti/Etimokart-$SURUM-Windows-7-8.exe"
-      - name: EXE imzala
-        shell: pwsh
-        run: ./paketleme/imzala.ps1 -Dosyalar "cikti\Etimokart-$env:SURUM-Windows-7-8.exe"
-      - name: Sonuc dosyalarini ara surume yukle
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
@@ -214,80 +185,24 @@ jobs:
     needs: hazirlik
     if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 150
-    continue-on-error: ${{ matrix.deneysel }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: amd64, platform: linux/amd64, deneysel: false }
-          - { arch: arm64, platform: linux/arm64, deneysel: true }
-          - { arch: armhf, platform: linux/arm/v7, deneysel: true }
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: python3 api_adres.py
-      - uses: docker/setup-qemu-action@v3
-        if: ${{ matrix.arch != 'amd64' }}
-      - name: Ubuntu 22.04 konteynerinde derle ve paketle
-        run: |
-          set -o pipefail
-          # QEMU altinda libc-bin bazen cokuyor (exit 139); en fazla 4 kez dene
-          for deneme in 1 2 3 4; do
-            echo "== deneme $deneme"
-            if docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src ubuntu:22.04 \
-                 bash paketleme/linux_paketle.sh "${{ matrix.arch }}" "$SURUM" 2>&1 | tee -a build.log; then
-              exit 0
-            fi
-            sleep 10
-          done
-          exit 1
-      - name: Hata ozeti
-        if: failure()
-        run: |
-          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Tam hata logunu ara surume yukle
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp build.log "HATA-LOGU-linux-${{ matrix.arch }}.log"
-          gh release upload "ara-${{ github.run_id }}" "HATA-LOGU-linux-${{ matrix.arch }}.log" --repo "${{ github.repository }}" --clobber || true
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++-aarch64-linux-gnu g++-arm-linux-gnueabihf rpm
+      - run: bash paketleme/linux_paketle.sh "$SURUM" "${API:-https://api.etimokart.com.tr}"
       - name: Sonuc dosyalarini ara surume yukle
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
 
   # ---------------------------------------------------------- macOS (.dmg)
-  macos-apple-silicon:
-    needs: hazirlik
-    if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
-    runs-on: macos-15
-    env:
-      MACOS_CERT_P12_B64: ${{ secrets.MACOS_CERT_P12_B64 }}
-      MACOS_CERT_PASS: ${{ secrets.MACOS_CERT_PASS }}
-      MACOS_IDENTITY: ${{ secrets.MACOS_IDENTITY }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: |
-          python api_adres.py
-          python -m pip install --upgrade pip pyinstaller certifi pillow
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
-          bash paketleme/mac_dmg.sh dist/Etimokart.app "cikti/Etimokart-$SURUM-macOS-AppleSilicon.dmg"
-      - name: Sonuc dosyalarini ara surume yukle
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
-
-  macos-intel:
+  macos:
     needs: hazirlik
     if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
     runs-on: macos-15-intel
-    continue-on-error: true
+    timeout-minutes: 45
     env:
       MACOS_CERT_P12_B64: ${{ secrets.MACOS_CERT_P12_B64 }}
       MACOS_CERT_PASS: ${{ secrets.MACOS_CERT_PASS }}
@@ -297,24 +212,34 @@ jobs:
       APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: |
-          python api_adres.py
-          python -m pip install --upgrade pip pyinstaller certifi pillow
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name Etimokart --icon logo.ico --osx-bundle-identifier com.etimokart.app --add-data "logo.ico:." --hidden-import api --hidden-import hata_kaydi --hidden-import bildirim --collect-data certifi etimokart.py
-          bash paketleme/mac_dmg.sh dist/Etimokart.app "cikti/Etimokart-$SURUM-macOS-Intel.dmg"
+      - name: Uygulama ve dmg
+        run: |
+          set -e
+          ADRES="${API:-https://api.etimokart.com.tr}"
+          APP=dist/Etimokart.app
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" cikti simge.iconset
+          clang++ -std=c++17 -Os -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=10.13 "-DADRES=\"$ADRES\"" masaustu/etimokart.cpp -o "$APP/Contents/MacOS/Etimokart"
+          "$APP/Contents/MacOS/Etimokart" --dene
+          lipo -info "$APP/Contents/MacOS/Etimokart"
+          for n in 16 32 128 256 512; do
+            sips -z $n $n masaustu/simge512.png --out simge.iconset/icon_${n}x${n}.png >/dev/null
+          done
+          iconutil -c icns simge.iconset -o "$APP/Contents/Resources/simge.icns"
+          sed "s/SURUM/$SURUM/g" masaustu/Info.plist > "$APP/Contents/Info.plist"
+          plutil -lint "$APP/Contents/Info.plist"
+          bash paketleme/mac_dmg.sh "$APP" "cikti/Etimokart-$SURUM-macOS-AppleSilicon.dmg"
+          cp "cikti/Etimokart-$SURUM-macOS-AppleSilicon.dmg" "cikti/Etimokart-$SURUM-macOS-Intel.dmg"
       - name: Sonuc dosyalarini ara surume yukle
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
 
-  # ---------------------------------------------------------- ANDROID
-  android-apk:
+  # ---------------------------------------------------------- ANDROID (APK + AAB)
+  android:
     needs: hazirlik
-    if: ${{ inputs.apk && !inputs.anahtar_olustur }}
+    if: ${{ (inputs.apk || inputs.aab) && !inputs.anahtar_olustur }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 30
     env:
       KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
       KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -322,195 +247,37 @@ jobs:
       KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
-      - run: |
-          python api_adres.py
-          sed -i "s/^version = .*/version = $SURUM/" buildozer.spec
-      - name: Sistem paketleri
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - name: Derle
         run: |
-          sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake libtool pkg-config \
-            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev build-essential ccache
-      - run: python -m pip install --upgrade pip "cython==3.0.10" buildozer
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.buildozer
-            .buildozer
-          key: buildozer-v3-${{ hashFiles('buildozer.spec') }}
-      - name: Android SDK + aidl kur (rc hatasi duzeltmesi)
-        run: |
-          # Buildozer onizleme surumu (build-tools;38.0.0rc1) secip kuramiyor ve aidl'i bulamiyor.
-          # Kararli build-tools'u (icinde aidl var) BUILDOZER'DAN ONCE kendimiz kuruyoruz.
-          SDK="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK"
-          cd "$SDK"
-          curl -fsSLO https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip
-          unzip -qo commandlinetools-linux-6514223_latest.zip
-          test -x tools/bin/sdkmanager || { echo "sdkmanager indirilemedi"; exit 1; }
-          yes | tools/bin/sdkmanager --sdk_root="$SDK" --licenses > /dev/null || true
-          yes | tools/bin/sdkmanager --sdk_root="$SDK" "platform-tools" "platforms;android-34" || true
-          # aidl bulunana kadar siradaki build-tools surumunu dene
-          for V in 34.0.0 35.0.0 33.0.2; do
-            [ -x "build-tools/$V/aidl" ] && break
-            yes | tools/bin/sdkmanager --sdk_root="$SDK" "build-tools;$V" || true
-          done
-          # Hala yoksa sistem paketinden aidl kur ve build-tools klasorune bagla
-          if ! ls build-tools/*/aidl >/dev/null 2>&1; then
-            echo "build-tools icinde aidl yok, apt ile kuruluyor..."
-            sudo apt-get install -y aidl
-            mkdir -p build-tools/34.0.0
-            ln -sf "$(command -v aidl)" build-tools/34.0.0/aidl
-          fi
-          ls -d build-tools/*/aidl
-          test -x "$(ls -d build-tools/*/aidl | tail -n1)" || { echo "aidl kurulamadi"; exit 1; }
-      - name: Gradle icin Java 17 (Android Gradle eklentisi Java 17 ister)
-        run: |
-          J17="${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}"
-          test -x "$J17/bin/java" || { echo "::error::Java 17 bulunamadi: $J17"; exit 1; }
-          mkdir -p "$HOME/.gradle"
-          echo "org.gradle.java.home=$J17" >> "$HOME/.gradle/gradle.properties"
-          echo "Gradle Java 17 kullanacak: $J17"
-      - name: APK derle (anahtar varsa imzali)
-        run: |
-          set -o pipefail
+          set -e
+          mkdir -p cikti
           if [ -n "$KS_B64" ] && [ -n "$KS_ALIAS" ] && [ -n "$KS_PASS" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/android.keystore"
-            export P4A_RELEASE_KEYSTORE="$RUNNER_TEMP/android.keystore"
-            export P4A_RELEASE_KEYALIAS="$KS_ALIAS"
-            export P4A_RELEASE_KEYSTORE_PASSWD="$KS_PASS"
-            export P4A_RELEASE_KEYALIAS_PASSWD="${KEY_PASS:-$KS_PASS}"
-            sed -i 's/^android.release_artifact = .*/android.release_artifact = apk/' buildozer.spec
-            buildozer -v android release 2>&1 | tee build.log
+            export KS_DOSYA="$RUNNER_TEMP/android.keystore"
+            APK_GOREV=assembleRelease; APK=app/build/outputs/apk/release/app-release.apk
           else
-            echo "::warning::Android imza secret'lari yok: APK gecici (debug) anahtarla imzalaniyor; guncelleme olarak kurulamayabilir."
-            buildozer -v android debug 2>&1 | tee build.log
+            echo "::warning::Android imza secret'lari yok: APK gecici anahtarla, AAB imzasiz uretiliyor (Play Store kabul etmez)."
+            APK_GOREV=assembleDebug; APK=app/build/outputs/apk/debug/app-debug.apk
           fi
-      - name: Kopyala ve imzayi goster
-        run: |
-          mkdir -p cikti
-          ls -la bin || true
-          cp bin/*.apk "cikti/Etimokart-$SURUM-Android.apk"
-          SDK="$HOME/.buildozer/android/platform/android-sdk"
-          "$(ls -d $SDK/build-tools/*/apksigner | tail -n1)" verify --print-certs "cikti/Etimokart-$SURUM-Android.apk" || true
+          cd android
+          gradle --no-daemon $APK_GOREV bundleRelease
+          cp "$APK" "../cikti/Etimokart-$SURUM-Android.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "../cikti/Etimokart-$SURUM-Android.aab"
+          "$(ls -d $ANDROID_HOME/build-tools/*/apksigner | tail -n1)" verify --print-certs "../cikti/Etimokart-$SURUM-Android.apk"
+          ls -l ../cikti
       - name: Sonuc dosyalarini ara surume yukle
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
-      - name: Hata ozeti
-        if: failure()
-        run: |
-          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Tam hata logunu ara surume yukle
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp build.log "HATA-LOGU-android-apk.log"
-          gh release upload "ara-${{ github.run_id }}" "HATA-LOGU-android-apk.log" --repo "${{ github.repository }}" --clobber || true
-
-  android-aab:
-    needs: hazirlik
-    if: ${{ inputs.aab && !inputs.anahtar_olustur }}
-    runs-on: ubuntu-22.04
-    timeout-minutes: 90
-    env:
-      KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-      KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-      KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
-      - run: |
-          python api_adres.py
-          sed -i "s/^version = .*/version = $SURUM/" buildozer.spec
-      - name: Sistem paketleri
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake libtool pkg-config \
-            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev build-essential ccache
-      - run: python -m pip install --upgrade pip "cython==3.0.10" buildozer
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.buildozer
-            .buildozer
-          key: buildozer-v3-${{ hashFiles('buildozer.spec') }}
-      - name: Android SDK + aidl kur (rc hatasi duzeltmesi)
-        run: |
-          # Buildozer onizleme surumu (build-tools;38.0.0rc1) secip kuramiyor ve aidl'i bulamiyor.
-          # Kararli build-tools'u (icinde aidl var) BUILDOZER'DAN ONCE kendimiz kuruyoruz.
-          SDK="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK"
-          cd "$SDK"
-          curl -fsSLO https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip
-          unzip -qo commandlinetools-linux-6514223_latest.zip
-          test -x tools/bin/sdkmanager || { echo "sdkmanager indirilemedi"; exit 1; }
-          yes | tools/bin/sdkmanager --sdk_root="$SDK" --licenses > /dev/null || true
-          yes | tools/bin/sdkmanager --sdk_root="$SDK" "platform-tools" "platforms;android-34" || true
-          # aidl bulunana kadar siradaki build-tools surumunu dene
-          for V in 34.0.0 35.0.0 33.0.2; do
-            [ -x "build-tools/$V/aidl" ] && break
-            yes | tools/bin/sdkmanager --sdk_root="$SDK" "build-tools;$V" || true
-          done
-          # Hala yoksa sistem paketinden aidl kur ve build-tools klasorune bagla
-          if ! ls build-tools/*/aidl >/dev/null 2>&1; then
-            echo "build-tools icinde aidl yok, apt ile kuruluyor..."
-            sudo apt-get install -y aidl
-            mkdir -p build-tools/34.0.0
-            ln -sf "$(command -v aidl)" build-tools/34.0.0/aidl
-          fi
-          ls -d build-tools/*/aidl
-          test -x "$(ls -d build-tools/*/aidl | tail -n1)" || { echo "aidl kurulamadi"; exit 1; }
-      - name: Imza anahtarini hazirla
-        run: |
-          if [ -n "$KS_B64" ] && [ -n "$KS_ALIAS" ] && [ -n "$KS_PASS" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/yukleme.keystore"
-            echo "P4A_RELEASE_KEYSTORE=$RUNNER_TEMP/yukleme.keystore" >> "$GITHUB_ENV"
-            echo "P4A_RELEASE_KEYALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
-            echo "P4A_RELEASE_KEYSTORE_PASSWD=$KS_PASS" >> "$GITHUB_ENV"
-            echo "P4A_RELEASE_KEYALIAS_PASSWD=${KEY_PASS:-$KS_PASS}" >> "$GITHUB_ENV"
-            echo "Imza anahtari bulundu: AAB imzali uretilecek."
-          else
-            echo "::warning::Android imza secret'lari yok. AAB IMZASIZ uretilecek; Play Store kabul etmez."
-          fi
-      - name: Gradle icin Java 17 (Android Gradle eklentisi Java 17 ister)
-        run: |
-          J17="${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}"
-          test -x "$J17/bin/java" || { echo "::error::Java 17 bulunamadi: $J17"; exit 1; }
-          mkdir -p "$HOME/.gradle"
-          echo "org.gradle.java.home=$J17" >> "$HOME/.gradle/gradle.properties"
-          echo "Gradle Java 17 kullanacak: $J17"
-      - name: AAB derle
-        run: |
-          set -o pipefail
-          buildozer -v android release 2>&1 | tee build.log
-      - run: |
-          mkdir -p cikti
-          cp bin/*.aab "cikti/Etimokart-$SURUM-Android.aab"
-      - name: Sonuc dosyalarini ara surume yukle
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "ara-${{ github.run_id }}" cikti/* --repo "${{ github.repository }}" --clobber
-      - name: Hata ozeti
-        if: failure()
-        run: |
-          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Tam hata logunu ara surume yukle
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp build.log "HATA-LOGU-android-aab.log"
-          gh release upload "ara-${{ github.run_id }}" "HATA-LOGU-android-aab.log" --repo "${{ github.repository }}" --clobber || true
 
   # ---------------------------------------------------------- TOPLAMA + GPG IMZASI
   toplama:
-    needs: [hazirlik, windows-10-11, windows-7-8, linux, macos-apple-silicon, macos-intel, android-apk, android-aab]
-    if: ${{ !cancelled() && needs.hazirlik.result == 'success' && !inputs.anahtar_olustur && (needs.windows-10-11.result == 'success' || needs.windows-10-11.result == 'skipped') && (needs.windows-7-8.result == 'success' || needs.windows-7-8.result == 'skipped') && (needs.linux.result == 'success' || needs.linux.result == 'skipped') && (needs.macos-apple-silicon.result == 'success' || needs.macos-apple-silicon.result == 'skipped') && (needs.macos-intel.result == 'success' || needs.macos-intel.result == 'skipped') && (needs.android-apk.result == 'success' || needs.android-apk.result == 'skipped') && (needs.android-aab.result == 'success' || needs.android-aab.result == 'skipped') }}
+    needs: [hazirlik, windows, linux, macos, android]
+    if: ${{ !cancelled() && needs.hazirlik.result == 'success' && !inputs.anahtar_olustur && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && (needs.linux.result == 'success' || needs.linux.result == 'skipped') && (needs.macos.result == 'success' || needs.macos.result == 'skipped') && (needs.android.result == 'success' || needs.android.result == 'skipped') }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write

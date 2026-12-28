@@ -27,11 +27,12 @@ Section: games
 Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${SIZE}
-Depends: libc6 (>= 2.35), libx11-6, libxft2, libfontconfig1
+Depends: xdg-utils
+Recommends: chromium | chromium-browser | firefox-esr | firefox
 Maintainer: ${MAINT}
 Description: Etimokart - Turkce etimoloji oyunu
  Turkce kelimelerin kokenini tahmin ettiginiz cevrimici kelime oyunu.
- Puanlar ve arkadaslarla duello sunucuda tutulur.
+ Puanlar ve arkadaslarla kapisma sunucuda tutulur.
 CTL
   mkdir -p "$(dirname "$OUT")"
   dpkg-deb --root-owner-group -Zxz --build "$P" "$OUT" >/dev/null
@@ -54,11 +55,11 @@ Release: 1
 Summary: Turkce etimoloji oyunu
 License: Proprietary
 URL: https://etimokart.com.tr
-Requires: libX11, libXft, fontconfig
+Requires: xdg-utils
 
 %description
 Turkce kelimelerin kokenini tahmin ettiginiz cevrimici kelime oyunu.
-Puanlar ve arkadaslarla duello sunucuda tutulur.
+Puanlar ve arkadaslarla kapisma sunucuda tutulur.
 
 %install
 mkdir -p %{buildroot}/opt/etimokart %{buildroot}/usr/bin

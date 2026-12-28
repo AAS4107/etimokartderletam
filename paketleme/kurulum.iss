@@ -17,6 +17,7 @@ UninstallDisplayIcon={app}\Etimokart.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+MinVersion=6.1sp1
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 DisableProgramGroupPage=yes

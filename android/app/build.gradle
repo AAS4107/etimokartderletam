@@ -1,0 +1,52 @@
+plugins {
+    id "com.android.application"
+}
+
+def surum = System.getenv("SURUM") ?: "6.0"
+def parca = (surum.tokenize(".") + ["0", "0"]).take(3).collect { it as int }
+def anahtar = System.getenv("KS_DOSYA")
+
+android {
+    namespace "org.etimokart.app"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "org.etimokart.etimokart"
+        minSdk 24
+        targetSdk 35
+        versionCode 1900000000 + parca[0] * 10000 + parca[1] * 100 + parca[2]
+        versionName surum
+        buildConfigField "String", "SUNUCU", "\"${System.getenv("API") ?: "https://api.etimokart.com.tr"}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        if (anahtar) {
+            yayin {
+                storeFile file(anahtar)
+                storePassword System.getenv("KS_PASS")
+                keyAlias System.getenv("KS_ALIAS")
+                keyPassword System.getenv("KEY_PASS") ?: System.getenv("KS_PASS")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "kurallar.pro"
+            if (anahtar) {
+                signingConfig signingConfigs.yayin
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
