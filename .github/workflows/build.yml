@@ -44,7 +44,7 @@ env:
 
 jobs:
   hazirlik:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Surum numarasini denetle
@@ -78,7 +78,7 @@ jobs:
   anahtarlar:
     needs: hazirlik
     if: ${{ inputs.anahtar_olustur }}
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Depo ozel mi?
         env:
@@ -185,7 +185,7 @@ jobs:
   linux:
     needs: hazirlik
     if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -239,7 +239,7 @@ jobs:
   android:
     needs: hazirlik
     if: ${{ (inputs.apk || inputs.aab) && !inputs.anahtar_olustur }}
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -279,7 +279,7 @@ jobs:
   toplama:
     needs: [hazirlik, windows, linux, macos, android]
     if: ${{ !cancelled() && needs.hazirlik.result == 'success' && !inputs.anahtar_olustur && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && (needs.linux.result == 'success' || needs.linux.result == 'skipped') && (needs.macos.result == 'success' || needs.macos.result == 'skipped') && (needs.android.result == 'success' || needs.android.result == 'skipped') }}
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
