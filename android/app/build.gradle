@@ -1,5 +1,6 @@
 plugins {
     id "com.android.application"
+    id "org.jetbrains.kotlin.android"
 }
 
 def surum = System.getenv("SURUM") ?: "6.0"
@@ -43,6 +44,10 @@ android {
                 signingConfig signingConfigs.yayin
             }
         }
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
     }
 
     compileOptions {
