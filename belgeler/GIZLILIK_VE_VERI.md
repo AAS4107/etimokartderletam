@@ -4,7 +4,7 @@ Bu belge, istemci uygulamasının (masaüstü ve Android) kaynak koduna göre ha
 
 ## Cihazda saklanan veriler
 - `ayar.json`: oturum anahtarı (token), kullanıcı adı ve tema (koyu/açık) tercihi.
-- **Şifre cihazda asla saklanmaz.**
+- Şifre cihazda asla saklanmaz.
 - `hata.txt`: uygulama hata verirse hatanın teknik ayrıntısı, tarih, Python sürümü ve işletim sistemi adı. Otomatik olarak gönderilmez; kullanıcı isterse kendisi paylaşır. 512 KB'ı aşınca eski dosya yedeklenir.
 - Konum: Windows `%APPDATA%\etimokart`, macOS `~/Library/Application Support/Etimokart`, Linux `~/.config/etimokart`, Android uygulamanın özel klasörü.
 

@@ -1,19 +1,19 @@
-# Etimokart - Teknik Özet
+# Etimokart teknik özet
 
-**Etimokart**, Türkçe kelimelerin kökenini (etimoloji) tahmin etmeye dayalı çok oyunculu bir kelime oyunudur.
+Etimokart bir Türkçe kelime kökeni oyunudur. Ekranda kelimenin eski biçimi çıkar, oyuncu bugünkü hâlini yazar.
 
-## Mimari
-- **Sunucu:** Raspberry Pi üzerinde çalışır ve Cloudflare Tunnel ile internete açılır. Oyun kuralları ve puanlama sunucudadır; puan hesabı istemcide değil sunucuda yapılır.
-- **İstemciler:** Python ile yazılmış, aynı `api.py` dosyasını ortak kullanan iki arayüz:
-  - Masaüstü: Tkinter (Windows, macOS, Linux, Raspberry Pi, Chromebook)
-  - Android: Kivy
-- İstemci–sunucu iletişimi JSON + HTTPS (`urllib`, yalnızca standart kütüphane).
+## Yapı
 
-## Özellikler
-- Hesap: kayıt, giriş, çıkış, hesap silme.
-- Oyun: kolay (99 kelime, 10 can), orta (107 kelime, 5 can), zor (51 kelime, 3 can). Doğru tahmin 100, ipucu 25, cevabı göster 50 puan değerindedir.
-- Liderlik tablosu, mağaza (satın alma ve kuşanma), arkadaş listesi ve arkadaşlarla düello.
-- Otomatik hata kaydı (`hata.txt`), koyu/açık tema.
+Sunucu Python ile yazıldı ve SQLite kullanır. Oyun kuralları ve puan hesabı sunucudadır. Site tek bir HTML dosyasıdır.
 
-## Dağıtım
-Tek bir GitHub Actions iş akışı (`.github/workflows/build.yml`) şunları üretir: Windows (kurulum sihirbazı ve taşınabilir exe, Windows 7–11), macOS (.dmg, Apple Silicon ve Intel), Debian/Ubuntu, Pardus, Chromebook ve Raspberry Pi için `.deb` (amd64, arm64, armhf), Fedora için `.rpm`, Android için `.apk` ve Google Play için `.aab`. Her sürüm `SHA256SUMS.txt` ile gelir.
+Android uygulaması (Kotlin) siteyi içinde taşır. Windows, macOS ve Linux sürümü küçük bir C++ başlatıcıdır ve siteyi ayrı bir pencerede açar. Hepsi aynı sunucuya bağlanır.
+
+## Oyun
+
+Kolay seviyede 10, ortada 5, zorda 3 can vardır. Doğru tahmin 100 puan kazandırır. İpucu 25, cevabı göstermek 50 puan götürür.
+
+Sitede hesap, sıralama, mağaza, Etimoyol, görevler, başarımlar, arkadaşlar, kapışma ve Etimozeka bulunur.
+
+## Derleme
+
+`.github/workflows/build.yml` Windows, macOS, Linux (deb ve rpm), Android (apk ve aab) paketlerini üretir. Her sürümde `SHA256SUMS.txt` bulunur.
