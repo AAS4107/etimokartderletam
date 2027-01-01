@@ -9,8 +9,10 @@ source.exclude_patterns = etimokart.py,api_adres.py,derle*,calistir*,*.bat,*.sh,
 version = 1.0
 requirements = python3,kivy==2.3.0,certifi,openssl,pyjnius
 icon.filename = %(source.dir)s/icon.png
-# Acilis ekrani (istersen basindaki # isaretini kaldir ve presplash.png dosyasi ekle):
-# presplash.filename = %(source.dir)s/presplash.png
+icon.adaptive_foreground.filename = %(source.dir)s/icon_fg.png
+icon.adaptive_background.filename = %(source.dir)s/icon_bg.png
+presplash.filename = %(source.dir)s/presplash.png
+android.presplash_color = #F7F7F2
 orientation = portrait
 fullscreen = 0
 android.permissions = INTERNET
