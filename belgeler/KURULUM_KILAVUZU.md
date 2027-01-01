@@ -7,7 +7,7 @@ Hangi dosyayı indireceğini seç. Dosya adlarındaki `1.0` sürüm numarasıdı
 | Windows 10 / 11 | `Etimokart-Kurulum-1.0.exe` | Çift tıkla, sihirbazı izle. Kurulum istemeyen için `...-Windows-10-11-Tasinabilir.exe` doğrudan çalışır. |
 | Windows 7 / 8 | `...-Windows-7-8.exe` | Çift tıkla (kurulum gerekmez). |
 | macOS | `...-macOS-AppleSilicon.dmg` (M1/M2/M3/M4) veya `...-macOS-Intel.dmg` | Dosyayı aç, Etimokart'ı **Uygulamalar** klasörüne sürükle. İlk açılışta uygulamaya sağ tıkla → **Aç**. |
-| Android | `...-Android.apk` | Telefona kopyala, aç, "bilinmeyen kaynaklardan yükleme"ye izin ver. |
+| Android 5.0 ve üstü | `...-Android.apk` | Telefona kopyala, aç, "bilinmeyen kaynaklardan yükleme"ye izin ver. |
 | Debian / Ubuntu / Linux Mint | `...-Debian-Ubuntu-amd64.deb` | `sudo apt install ./Etimokart-1.0-Debian-Ubuntu-amd64.deb` |
 | Pardus | `...-Pardus-amd64.deb` | Dosyaya çift tıkla → Paket Yükleyici, ya da `sudo apt install ./Etimokart-1.0-Pardus-amd64.deb` |
 | Fedora | `...-Fedora-x86_64.rpm` | `sudo dnf install ./Etimokart-1.0-Fedora-x86_64.rpm` |
@@ -29,7 +29,7 @@ Hangi dosyayı indireceğini seç. Dosya adlarındaki `1.0` sürüm numarasıdı
 - Windows: Ayarlar → Uygulamalar. macOS: Etimokart'ı Çöp'e at.
 
 ## Linux uyumluluğu
-Paketler Debian 11 üzerinde derlenir: Debian 11+, Ubuntu 20.04+, Pardus 21+, Fedora 33+ ve Raspberry Pi OS (Bullseye ve sonrası) ile uyumludur. Pardus, Debian tabanlıdır; aynı `.deb` paketi çalışır.
+Paketler Ubuntu 22.04 üzerinde derlenir: Ubuntu 22.04+, Debian 12+, Pardus 23+, Fedora 36+ ve Raspberry Pi OS (Bookworm) ve sonrası ile uyumludur. Pardus, Debian tabanlıdır; aynı `.deb` paketi çalışır. Daha eski sürümler (Debian 11, Pardus 21, Ubuntu 20.04) desteklenmez; onlarda `calistir.sh` ile kaynak koddan çalıştır.
 
 ## Dosyanın bozulmadığını ve bize ait olduğunu doğrulama
 1. **SHA256:** `SHA256SUMS.txt` içindeki değer, indirdiğin dosyanınkiyle aynı olmalı. Linux/macOS: `sha256sum dosya` · Windows PowerShell: `Get-FileHash dosya`

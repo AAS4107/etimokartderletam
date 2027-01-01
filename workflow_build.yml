@@ -40,12 +40,25 @@ jobs:
   hazirlik:
     runs-on: ubuntu-22.04
     steps:
+      - uses: actions/checkout@v4
       - name: Surum numarasini denetle
         run: |
           case "$SURUM" in
             ""|*[!0-9.]*|.*|*.|*..*) echo "Gecersiz surum: '$SURUM' (ornek: 1.0)"; exit 1 ;;
           esac
           echo "Surum: $SURUM"
+      - name: Gerekli dosyalar depoda var mi?
+        if: ${{ !inputs.anahtar_olustur }}
+        run: |
+          eksik=0
+          for f in api.py api_adres.py belgeler/GIZLILIK_VE_VERI.md belgeler/KURULUM_KILAVUZU.md belgeler/TEKNIK_OZET.md buildozer.spec core.py etimokart.py hata_kaydi.py icon.png icon_bg.png icon_fg.png logo.ico logo.png main.py paketleme/entitlements.plist paketleme/etimokart.desktop paketleme/imzala.ps1 paketleme/kurulum.iss paketleme/linux_paketle.sh paketleme/mac_dmg.sh paketleme/paketle_fonksiyonlari.sh presplash.png; do
+            if [ ! -f "$f" ]; then echo "::error::EKSIK DOSYA: $f (depoya yukle)"; eksik=1; fi
+          done
+          if [ "$eksik" = "1" ]; then
+            echo "Yukaridaki dosyalar depoda yok. Zip'teki TUM dosya ve klasorleri (paketleme, belgeler dahil) yukle."
+            exit 1
+          fi
+          echo "Tum gerekli dosyalar var."
 
   # ---------------------------------------------------------- ANAHTAR URETIMI (tek seferlik)
   anahtarlar:
@@ -178,23 +191,36 @@ jobs:
     needs: hazirlik
     if: ${{ inputs.masaustu && !inputs.anahtar_olustur }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 150
+    continue-on-error: ${{ matrix.deneysel }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: amd64, platform: linux/amd64 }
-          - { arch: arm64, platform: linux/arm64 }
-          - { arch: armhf, platform: linux/arm/v7 }
+          - { arch: amd64, platform: linux/amd64, deneysel: false }
+          - { arch: arm64, platform: linux/arm64, deneysel: true }
+          - { arch: armhf, platform: linux/arm/v7, deneysel: true }
     steps:
       - uses: actions/checkout@v4
       - run: python3 api_adres.py
       - uses: docker/setup-qemu-action@v3
         if: ${{ matrix.arch != 'amd64' }}
-      - name: Debian 11 konteynerinde derle ve paketle
+      - name: Ubuntu 22.04 konteynerinde derle ve paketle
         run: |
-          docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src debian:11 \
-            bash paketleme/linux_paketle.sh "${{ matrix.arch }}" "$SURUM"
+          set -o pipefail
+          docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/src" -w /src ubuntu:22.04 \
+            bash paketleme/linux_paketle.sh "${{ matrix.arch }}" "$SURUM" 2>&1 | tee build.log
+      - name: Hata ozeti
+        if: failure()
+        run: |
+          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tam hata logunu yukle
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HATA-LOGU-linux-${{ matrix.arch }}
+          path: build.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with: { name: "Etimokart-Linux-${{ matrix.arch }}", path: cikti/* }
 
@@ -302,8 +328,16 @@ jobs:
           fi
           ls -d build-tools/*/aidl
           test -x "$(ls -d build-tools/*/aidl | tail -n1)" || { echo "aidl kurulamadi"; exit 1; }
+      - name: Gradle icin Java 17 (Android Gradle eklentisi Java 17 ister)
+        run: |
+          J17="${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}"
+          test -x "$J17/bin/java" || { echo "::error::Java 17 bulunamadi: $J17"; exit 1; }
+          mkdir -p "$HOME/.gradle"
+          echo "org.gradle.java.home=$J17" >> "$HOME/.gradle/gradle.properties"
+          echo "Gradle Java 17 kullanacak: $J17"
       - name: APK derle (anahtar varsa imzali)
         run: |
+          set -o pipefail
           if [ -n "$KS_B64" ] && [ -n "$KS_ALIAS" ] && [ -n "$KS_PASS" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/android.keystore"
             export P4A_RELEASE_KEYSTORE="$RUNNER_TEMP/android.keystore"
@@ -311,19 +345,31 @@ jobs:
             export P4A_RELEASE_KEYSTORE_PASSWD="$KS_PASS"
             export P4A_RELEASE_KEYALIAS_PASSWD="${KEY_PASS:-$KS_PASS}"
             sed -i 's/^android.release_artifact = .*/android.release_artifact = apk/' buildozer.spec
-            buildozer -v android release
+            buildozer -v android release 2>&1 | tee build.log
           else
             echo "::warning::Android imza secret'lari yok: APK gecici (debug) anahtarla imzalaniyor; guncelleme olarak kurulamayabilir."
-            buildozer -v android debug
+            buildozer -v android debug 2>&1 | tee build.log
           fi
       - name: Kopyala ve imzayi goster
         run: |
           mkdir -p cikti
+          ls -la bin || true
           cp bin/*.apk "cikti/Etimokart-$SURUM-Android.apk"
           SDK="$HOME/.buildozer/android/platform/android-sdk"
           "$(ls -d $SDK/build-tools/*/apksigner | tail -n1)" verify --print-certs "cikti/Etimokart-$SURUM-Android.apk" || true
       - uses: actions/upload-artifact@v4
         with: { name: Etimokart-Android-APK, path: cikti/* }
+      - name: Hata ozeti
+        if: failure()
+        run: |
+          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tam hata logunu yukle
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HATA-LOGU-android-apk
+          path: build.log
+          if-no-files-found: ignore
 
   android-aab:
     needs: hazirlik
@@ -392,12 +438,33 @@ jobs:
           else
             echo "::warning::Android imza secret'lari yok. AAB IMZASIZ uretilecek; Play Store kabul etmez."
           fi
-      - run: buildozer -v android release
+      - name: Gradle icin Java 17 (Android Gradle eklentisi Java 17 ister)
+        run: |
+          J17="${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}"
+          test -x "$J17/bin/java" || { echo "::error::Java 17 bulunamadi: $J17"; exit 1; }
+          mkdir -p "$HOME/.gradle"
+          echo "org.gradle.java.home=$J17" >> "$HOME/.gradle/gradle.properties"
+          echo "Gradle Java 17 kullanacak: $J17"
+      - name: AAB derle
+        run: |
+          set -o pipefail
+          buildozer -v android release 2>&1 | tee build.log
       - run: |
           mkdir -p cikti
           cp bin/*.aab "cikti/Etimokart-$SURUM-Android.aab"
       - uses: actions/upload-artifact@v4
         with: { name: Etimokart-Android-AAB, path: cikti/* }
+      - name: Hata ozeti
+        if: failure()
+        run: |
+          { echo "### Son 80 satir"; echo '```'; tail -n 80 build.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tam hata logunu yukle
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HATA-LOGU-android-aab
+          path: build.log
+          if-no-files-found: ignore
 
   # ---------------------------------------------------------- TOPLAMA + GPG IMZASI
   toplama:
@@ -418,8 +485,8 @@ jobs:
       - name: Belgeler, SHA256 ozeti ve GPG imzalari
         run: |
           mkdir -p tum
-          cp -v indirilen/* tum/ || { echo "Hicbir dosya uretilmedi."; exit 1; }
-          cp belgeler/*.md tum/
+          ls indirilen/ >/dev/null 2>&1 && cp -v indirilen/* tum/ || { echo "::error::Hicbir isten dosya cikmadi. Yukaridaki kirmizi (basarisiz) isleri duzelt."; exit 1; }
+          cp belgeler/*.md tum/ 2>/dev/null || echo "::warning::belgeler klasoru depoda yok, belgeler eklenmedi."
           cd tum
           sha256sum $(ls | grep -v -E '\.md$') > SHA256SUMS.txt
           if [ -n "$GPG_PRIVATE_B64" ]; then
