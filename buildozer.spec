@@ -9,15 +9,17 @@ source.exclude_patterns = etimokart.py,api_adres.py,derle*,calistir*,*.bat,*.sh,
 version = 1.0
 requirements = python3,kivy==2.3.0,certifi,openssl,pyjnius
 icon.filename = %(source.dir)s/icon.png
-# Acilis ekrani (istersen basindaki # isaretini kaldir ve presplash.png dosyasi ekle):
-# presplash.filename = %(source.dir)s/presplash.png
+icon.adaptive_foreground.filename = %(source.dir)s/icon_fg.png
+icon.adaptive_background.filename = %(source.dir)s/icon_bg.png
+presplash.filename = %(source.dir)s/presplash.png
+android.presplash_color = #F7F7F2
 orientation = portrait
 fullscreen = 0
 android.permissions = INTERNET
 android.api = 34
-android.minapi = 24
+android.minapi = 21
 android.ndk = 25b
-android.ndk_api = 24
+android.ndk_api = 21
 android.archs = arm64-v8a, armeabi-v7a
 android.accept_sdk_license = True
 # debug -> kurulabilir APK, release -> Play Store icin AAB
